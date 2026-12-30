@@ -2,6 +2,8 @@ import type { AgentEvent, Attachment, BudgetCheckpoint, Files, Target, Mode, Goa
 export type {AgentEvent, Attachment, Files}
 export interface Version {
   goal?:GoalProgress
+  regression?:import('./goal/regression').Regression
+  watch?:number[]
   id:string
   attachmentNames?:string[]
   createdAt:number
@@ -36,6 +38,7 @@ export interface AppProps {
   resumeGoal:()=>void
   discardGoal:(action?:'edit'|'original')=>void
   confirmGoal:(versionId:string,index:number)=>void
+  watchChecks:(versionId:string,indices:number[])=>void
   defaultProvider:string
   proposal?:string
   reviewing:boolean

@@ -1,0 +1,28 @@
+.home-trial {
+  display:flex; align-items:center; gap:11px; flex-wrap:wrap;
+  margin:14px 0 0 4px;
+}
+.home-trial button {
+  gap:6px; padding:7px 11px; border-radius:20px; font-size:13px; font-weight:650;
+  color:#a03e10; border:1px solid #f4d8c6; background:#fff4ec;
+}
+.home-trial button:hover { background:#ffe9da; border-color:#efb998 }
+.home-trial svg:last-child { transition:transform .2s }
+.home-trial button:hover svg:last-child { transform:translateX(2px) }
+.intro:has(.attachment-status,.attachment-error,.drop-layer) .home-trial { display:none }
+.intro:has(.home-trial)+.shelf { margin-top:clamp(20px,3.8vh,42px) }
+.example-lock { font-size:13px; color:var(--muted); margin:0 0 12px }
+.example-preview p { font-size:13px; padding:12px; border-radius:12px; background:var(--paper) }
+.example-preview .buttons { flex-wrap:wrap }
+.project-status {
+  position:absolute; top:10px; left:10px; display:inline-flex; gap:5px; align-items:center;
+  padding:5px 9px; border-radius:8px; border:1px solid #fae3d3; background:#fffaf6; color:#983c0f;
+  box-shadow:0 2px 6px #37230b12; font-weight:650; font-size:12px;
+}
+.project-status time { font-weight:500; color:#7f5842; font-variant-numeric:tabular-nums }
+@media (max-width:560px) {
+  .home-trial { margin:12px 0 0; gap:8px }
+  .home-trial button { font-size:12px; gap:4px; padding:7px 9px }
+  .home-trial small { font-size:11px }
+  .example-preview .buttons button { padding:0 10px; font-size:13px; height:37px }
+}

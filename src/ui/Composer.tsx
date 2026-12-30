@@ -3,7 +3,7 @@ import { ArrowUp, BrainCircuit, ChevronDown, Clock3, Globe2, Layers3, MousePoint
 import type { AppProps, PausedBuild } from '../contract'
 import { PlanReview } from '../PlanReview'
 import { ComposerMenu, type MenuAnchor } from './ComposerMenu'
-import { goalLimit, modeOptions, resumeNotice, targetOptions } from './composerPlugins'
+import { goalExample, goalLimit, modeOptions, resumeNotice, targetOptions } from './composerPlugins'
 import { useAttachments } from './Attachments'
 import { goalCommand } from '../goal/command'
 import { pluginCommand, type PluginEntry } from '../workflow-plugins'
@@ -148,7 +148,7 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
         }}/>
       {!project && goal && !run && !draft &&
         <button type="button" className="goal-example" onClick={()=>{
-          setDraft('做一个计数器，初始显示 0，点击「+1」后显示 1，'+(phone?'点击「清零」后回到 0。':'刷新页面后仍显示 1。'))
+          setDraft(goalExample(app.target))
           document.getElementById('idea')?.focus()
         }}><MousePointerClick size={15}/>填入示例：点击计数器</button>}
       {attachments.tray}

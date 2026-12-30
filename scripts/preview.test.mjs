@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import JSZip from 'jszip'
+import { clickPreview } from './preview-actions.mjs'
 
 const origin = new URL(process.env.BASE_URL || 'http://127.0.0.1:17843').origin
 let browser
@@ -85,7 +86,7 @@ test('refresh, reload, static thumbnails, independent project storage and deleti
   const { page, app, calls, create } = await studio(t, done(files), done(files))
   const first = await create('First counter')
   await count(app, 0)
-  await button(app, 'Add').click()
+  await clickPreview(app, button(app, 'Add'))
   await persisted(page, first, 1)
   await app.getByLabel('Scratchpad').fill('transient')
   const previous = await page.locator('.stage iframe').elementHandle()
@@ -107,7 +108,7 @@ test('refresh, reload, static thumbnails, independent project storage and deleti
   const second = await create('Second counter')
   assert.notEqual(first, second)
   await count(app, 0)
-  await button(app, 'Add').click()
+  await clickPreview(app, button(app, 'Add'))
   await button(app, 'Add').click()
   await persisted(page, second, 2)
   await page.getByTitle('返回首页').click()
@@ -148,7 +149,7 @@ test('opaque offline app supports local forms, hash links and escaped text on re
   await app.getByText('Offline').waitFor()
   const text = '笔记 ① </script> & <b>literal</b> 📝'
   await app.getByLabel('Note').fill(text)
-  await button(app, 'Save').click()
+  await clickPreview(app, button(app, 'Save'))
   await app.getByText(text, { exact: true }).waitFor()
   await page.waitForFunction(k => !!localStorage.getItem(k), key(id))
   await page.reload()
@@ -156,21 +157,39 @@ test('opaque offline app supports local forms, hash links and escaped text on re
   assert.equal(await app.locator('b').count(), 0)
   await app.getByRole('link', { name: 'Read more' }).click()
   assert.ok(await app.locator('#end').evaluate(el => el.getBoundingClientRect().top < innerHeight))
-  // Production also sets frame-src 'none', so Chromium may replace the iframe
-  // before a securitypolicyviolation handler inside it has a chance to run.
-  const violation = page.waitForEvent('console', msg => msg.text().includes("form-action 'none'"))
-  await button(app, 'Native submit').click()
-  await violation
+  // Edge can reject the navigation via the parent's frame-src before the
+  // child reports form-action. Check both the actual block and the child policy.
+  const policy = await app.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')
+  assert.match(policy, /(?:^|;\s*)form-action 'none'(?:;|$)/)
+  const violation = directive => page.waitForEvent('console', msg =>
+    msg.type() === 'error' && msg.text().includes(origin + '/api/preview-fixture-blocked') && directive.test(msg.text()))
+  await Promise.all([
+    violation(/(?:frame-src|form-action) 'none'/),
+    button(app, 'Native submit').click({ noWaitAfter: true }),
+  ])
   await page.getByTitle('刷新预览').click()
   await app.getByText(text, { exact: true }).waitFor()
   assert.equal(new URL(page.url()).hash, '#' + id)
+
+  // Without a parent frame policy, the exported app must still block submission.
+  const download = page.waitForEvent('download')
+  await page.getByTitle('下载源码').click()
+  const zip = await JSZip.loadAsync(await readFile(await (await download).path()))
+  const standalone = await zip.file('index.html').async('string')
+  await page.route(origin + '/form.html', route => route.fulfill({ contentType: 'text/html', body: standalone }))
+  await page.goto('/form.html')
+  await Promise.all([
+    violation(/form-action 'none'/),
+    button(page, 'Native submit').click({ noWaitAfter: true }),
+  ])
+  assert.equal(page.url(), origin + '/form.html')
 })
 
 test('real runtime error, failed repair, retry with original context and successful version', async t => {
   const { page, app, create, calls, errors } = await studio(t,
     done(files), { type: 'error', message: 'Fixture interrupted' }, done(fixed, 'Repaired'))
   const id = await create('Recover counter')
-  await button(app, 'Add').click()
+  await clickPreview(app, button(app, 'Add'))
   await persisted(page, id, 1)
   const exception = page.waitForEvent('pageerror')
   await button(app, 'Calculate').click()
@@ -191,7 +210,7 @@ test('real runtime error, failed repair, retry with original context and success
   assert.equal(await page.locator('.checkpoint').count(), 2)
   assert.equal(await page.locator('.problem').count(), 0)
   await count(app, 2)
-  await button(app, 'Calculate').click()
+  await clickPreview(app, button(app, 'Calculate'))
   await count(app, 0)
   await persisted(page, id, 0)
   await page.reload()
@@ -204,7 +223,7 @@ test('device sizes, fullscreen and source tree preserve live DOM; ZIP matches vi
   const id = await create('Export counter')
   const scratch = app.getByLabel('Scratchpad')
   await scratch.fill('only in the current DOM')
-  await button(app, 'Add').click()
+  await clickPreview(app, button(app, 'Add'))
   await persisted(page, id, 1)
   for (const [device, width] of [['手机',390], ['平板',768]]) {
     await page.getByTitle(device + '预览').click()

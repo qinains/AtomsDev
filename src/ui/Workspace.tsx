@@ -10,6 +10,7 @@ import { Composer, when } from './Composer'
 import { Mark } from './Art'
 import { ExpoStage } from './ExpoStage'
 import { GoalReport, goalHeading } from './GoalReport'
+import { RegressionReport } from './RegressionReport'
 
 const turnBatch=20
 export const pendingPlanHint='请先确认构建或放弃计划，再恢复版本。'
@@ -95,6 +96,7 @@ function Conversation({app,inspect,chat}: {app:AppProps;inspect:()=>void;chat:bo
           <div className="reply">{v.reply}</div>
           {v.goal && <GoalReport goal={v.goal}
             confirm={v.id===current?.id && !run && !budget && !pausedGoal?index=>app.confirmGoal(v.id,index):undefined}/>}
+          {(v.goal || v.regression) && <RegressionReport version={v} number={start+i+1} app={app}/>}
           <div className="checkpoint">
             <span>V{start+i+1}</span><small>{when(v.createdAt)}</small>
             {v.id===current?.id?<span className="current"><Check size={14}/>当前版本</span>:
@@ -145,12 +147,13 @@ export function Workspace({app,inspect}:{app:AppProps;inspect:()=>void}) {
   const device=selectedDevice??(expo?2:0)
   const [code,setCode]=useState(false)
   const [full,toggle]=useState(false)
-  const [chat,openChat]=useState(!current || Boolean(app.proposal || app.pausedGoal || app.budget || current.goal))
+  const needsReview=Boolean(current?.goal || current?.regression && !current.regression.findings?.every(f=>f.status==='pass'))
+  const [chat,openChat]=useState(!current || Boolean(app.proposal || app.pausedGoal || app.budget || needsReview))
   const [nonce,reload]=useState(0)
   const [problem,report]=useState<{id:string; text:string} | null>(null)
   const currentError=problem?.id===current?.id ? problem?.text : ''
   useEffect(()=>{
-    if(current) openChat(Boolean(current.goal))
+    if(current) openChat(needsReview)
   },[current?.id])
   useEffect(()=>{ if(run || app.error || app.proposal || app.pausedGoal || app.budget) openChat(true) },[run?.prompt,app.error,app.proposal,app.pausedGoal,app.budget])
   useEffect(()=>{

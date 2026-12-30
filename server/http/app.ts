@@ -7,7 +7,7 @@ import {checkSize} from '../agent/validate.js'
 import {AgentError} from '../agent/errors.js'
 import {validGoalRequest} from '../agent/goal.js'
 import type {ProviderRegistry} from '../providers.js'
-import {RunLimits} from './limits.js'
+import {RunLimits,type Denial} from './limits.js'
 import {validAttachments} from './attachments.js'
 import {RunPool,type ReplayOptions,type RunStream} from './runs.js'
 import {AccessCodeRequired,type Snapshots} from './shares.js'
@@ -111,6 +111,18 @@ function subscribe(res:ServerResponse,stream:RunStream,cursor:number) {
   if(status!==200) json(res,status,{message:status===416?'进度位置无效。':'连接过多，请稍后重试。'})
 }
 
+function generationLimit(res:ServerResponse,denial:Denial) {
+  if(!('retryAfter' in denial)) {
+    const message=denial.reason==='client'?'你已有生成任务正在进行，请等任务结束后重试。':'当前生成任务较多，请稍后重试。'
+    return json(res,429,{message})
+  }
+  const {reason,retryAfter:seconds}=denial
+  const quota={minute:'本分钟生成次数',hour:'本小时生成次数',day:'全站 24 小时生成额度'}[reason]
+  const wait=seconds<60 ? seconds+' 秒' : seconds<3600 ? Math.ceil(seconds/60)+' 分钟' : Math.round(seconds/360)/10+' 小时'
+  res.setHeader('Retry-After',String(seconds))
+  return json(res,429,{message:`${quota}已用完，约 ${wait}后可重试。`})
+}
+
 async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run:Runner,pool:RunPool) {
   const {origin,providers,limits} = config
   const id = req.headers['x-run-id']
@@ -163,8 +175,8 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
     return json(res,410,{code:'checkpoint_expired',message:'断点已过期、已使用或请求发生变化。请放弃断点后重新发送。'})
   }
   if(id && pool.full) return json(res,429,{message:'请求繁忙，请稍后再试。'})
-  const release = limits.reserve(client(req,config))
-  if (!release) return json(res,429,{message:'请求繁忙或已达到体验额度，请稍后再试。'})
+  const release = limits.tryReserve(client(req,config))
+  if(typeof release!=='function') return generationLimit(res,release)
   // Keep the handle on a rejected quota reservation. No await between
   // lookup, reserve, consumption and registering the new idempotent run.
   if(continueFrom) pool.checkpoints.discard(continueFrom)

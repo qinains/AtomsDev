@@ -1,0 +1,378 @@
+{
+  "suite": "63806ab462a892c063a96fa56d5051c5fe0e74e6a057b97ac8c79968520d0ddc",
+  "group": "smoke",
+  "ids": [
+    "counter",
+    "list",
+    "revision"
+  ],
+  "repeats": 3,
+  "provider": "deepseek",
+  "model": "deepseek-flash",
+  "protocol": "chat",
+  "revision": "87948461ad9d5f4c11a6a64735cf22075bbf7e65",
+  "started": "2026-12-30T16:10:10.923Z",
+  "tools": [
+    "context_history",
+    "read_files",
+    "save_project",
+    "search_files",
+    "inspect_structure"
+  ],
+  "repair": false,
+  "runs": [
+    {
+      "id": "counter",
+      "trial": 1,
+      "input": 1987,
+      "output": 1641,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 5537,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 1987,
+            "output": 1641,
+            "cached": 1792
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 73
+        }
+      ]
+    },
+    {
+      "id": "list",
+      "trial": 1,
+      "input": 1987,
+      "output": 2523,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 6485,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 1987,
+            "output": 2523,
+            "cached": 1792
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 62
+        }
+      ]
+    },
+    {
+      "id": "revision",
+      "trial": 1,
+      "input": 6679,
+      "output": 3785,
+      "repairs": 0,
+      "turns": 2,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 9787,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 1978,
+            "output": 2776,
+            "cached": 1792
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 63
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 4701,
+            "output": 1009,
+            "cached": 640
+          },
+          "keptPrior": [
+            1
+          ],
+          "archived": 2,
+          "noteChars": 85
+        }
+      ]
+    },
+    {
+      "id": "counter",
+      "trial": 2,
+      "input": 1987,
+      "output": 1473,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 3626,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 1987,
+            "output": 1473,
+            "cached": 1792
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 65
+        }
+      ]
+    },
+    {
+      "id": "list",
+      "trial": 2,
+      "input": 1987,
+      "output": 2315,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 6170,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 1987,
+            "output": 2315,
+            "cached": 1792
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 72
+        }
+      ]
+    },
+    {
+      "id": "revision",
+      "trial": 2,
+      "input": 6198,
+      "output": 3485,
+      "repairs": 0,
+      "turns": 2,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 8882,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 1978,
+            "output": 2298,
+            "cached": 1792
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 71
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 4220,
+            "output": 1187,
+            "cached": 640
+          },
+          "keptPrior": [
+            1
+          ],
+          "archived": 2,
+          "noteChars": 119
+        }
+      ]
+    },
+    {
+      "id": "counter",
+      "trial": 3,
+      "input": 1987,
+      "output": 1298,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 3302,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 1987,
+            "output": 1298,
+            "cached": 1792
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 83
+        }
+      ]
+    },
+    {
+      "id": "list",
+      "trial": 3,
+      "input": 1987,
+      "output": 2077,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 5787,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 1987,
+            "output": 2077,
+            "cached": 1792
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 94
+        }
+      ]
+    },
+    {
+      "id": "revision",
+      "trial": 3,
+      "input": 6309,
+      "output": 3715,
+      "repairs": 0,
+      "turns": 2,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 9555,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 1978,
+            "output": 2402,
+            "cached": 1792
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 63
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 4331,
+            "output": 1313,
+            "cached": 640
+          },
+          "keptPrior": [
+            1
+          ],
+          "archived": 2,
+          "noteChars": 170
+        }
+      ]
+    }
+  ],
+  "browser": "156.0.8078.4",
+  "summary": {
+    "total": 9,
+    "valid": 9,
+    "pass": 9,
+    "fail": 0,
+    "error": 0,
+    "passRate": 1,
+    "firstPassRate": 1,
+    "repairRate": 0,
+    "p50Ms": 6170,
+    "p95Ms": 9787,
+    "input": 31108,
+    "output": 22312,
+    "byCase": {
+      "counter": {
+        "total": 3,
+        "valid": 3,
+        "pass": 3,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 3626,
+        "p95Ms": 5537,
+        "input": 5961,
+        "output": 4412
+      },
+      "list": {
+        "total": 3,
+        "valid": 3,
+        "pass": 3,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 6170,
+        "p95Ms": 6485,
+        "input": 5961,
+        "output": 6915
+      },
+      "revision": {
+        "total": 3,
+        "valid": 3,
+        "pass": 3,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 9555,
+        "p95Ms": 9787,
+        "input": 19186,
+        "output": 10985
+      }
+    }
+  }
+}

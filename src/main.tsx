@@ -9,6 +9,7 @@ import type { AgentEvent, AppProps, Attachment, Version } from './contract'
 import {attachmentError} from '../shared/attachments'
 import {newGoal,runGoal,toggleConfirmation} from './goal/run'
 import {approvedGoal,goalCommand} from './goal/command'
+import {baseline,review as replayChecks} from './goal/regression'
 
 const uuid = () => crypto.randomUUID()
 const routeId = () => location.hash.slice(1)
@@ -138,7 +139,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
 
   function append(row:Entry,version:Version) {
     return save({...row,updatedAt:timestamp(row),pending:undefined,pendingAttachments:undefined,
-      runId:undefined,runProviderId:undefined,runMode:undefined,proposal:undefined,goalJob:undefined,budget:undefined,
+      runId:undefined,runProviderId:undefined,runMode:undefined,proposal:undefined,goalJob:undefined,budget:undefined,pendingReview:undefined,
       versions:[...row.versions,version],currentId:version.id},row)
   }
 
@@ -199,6 +200,12 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     void save({...project,versions,updatedAt:timestamp(project)},project).catch(failure)
   }
 
+  function watchChecks(versionId:string,watch:number[]) {
+    if(!project || project.budget || project.goalJob || project.runId || busy.current || current?.id!==versionId) return
+    const versions=project.versions.map(v=>v.id===versionId?{...v,watch}:v)
+    void save({...project,versions,updatedAt:timestamp(project)},project).catch(failure)
+  }
+
   function restore(key:string) {
     if (!project || busy.current || project.goalJob || project.budget) return
     if (project.proposal) return setError('请先确认构建或放弃计划，再恢复版本。')
@@ -214,7 +221,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   // checkpoint is written before the first (and only) generation POST.
   useEffect(()=>{
     if(project?.pending && !busy.current && !project.goalJob?.paused &&
-       (project.runId || project.goalJob?.progress.phase==='checking')) void submit(project.pending,true)
+       (project.runId || project.pendingReview || project.goalJob?.progress.phase==='checking')) void submit(project.pending,true)
   },[id])
 
   async function submit(value:string,resume=false,approvedPlan?:string) {
@@ -273,12 +280,31 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
       await save(saved,row)
       row=saved
     }
+    async function deliver(version:Version) {
+      const items=row.pendingReview?.regression?.items??(current?baseline(current,row.versions.length):[])
+      if(!items.length) return append(row,version)
+      // Checkpoint the actual output, not the paid run ID. Reloads and
+      // interrupted checks must never submit another generation.
+      if(!row.pendingReview) await replace({...row,pendingReview:{...version,regression:{items}},
+        runId:undefined,budget:undefined,goalJob:undefined,proposal:undefined})
+      setRun({prompt,events:version.events,attachmentNames,text:'正在复验 '+items.length+' 项历史功能，仅在本地运行…'})
+      const regression=await replayChecks(version,items,controller.signal,async(...args)=>{
+        const {verifyGoal}=await import('./preview/goal')
+        return verifyGoal(...args)
+      })
+      await append(row,{...version,regression})
+    }
     try {
       if(!resume) await save(row,project??undefined)
       persisted=true
       if (!project) {
         history.pushState(null,'','#'+row.id)
         setId(row.id)
+      }
+      if(row.pendingReview) {
+        await deliver(row.pendingReview)
+        setMode('build')
+        return
       }
       const options={providerId:row.runProviderId,attachments:row.pendingAttachments,
         target:row.target==='app'?undefined:row.target}
@@ -321,7 +347,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
           setAttachments(row.pendingAttachments??[])
           return
         }
-        await append(row,{id:uuid(),createdAt:Date.now(),prompt,events,attachmentNames,...result})
+        await deliver({id:uuid(),createdAt:Date.now(),prompt,events,attachmentNames,...result})
         setMode('build')
         return
       }
@@ -339,7 +365,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
         return
       }
       if(result.proposal) throw Error('未获得可用应用，请重新构建。')
-      await append(row,{id:uuid(),createdAt:Date.now(),prompt,events,attachmentNames,...result})
+      await deliver({id:uuid(),createdAt:Date.now(),prompt,events,attachmentNames,...result})
     } catch(e) {
       setDraft(prompt)
       setAttachments(row.pendingAttachments??[])
@@ -383,7 +409,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     proposal={run || project?.budget?undefined:project?.proposal}
     pausedGoal={!run && project?.goalJob?.paused?project.goalJob.progress:undefined}
     goalSuggestion={project?.goalJob?.suggestion} resumeGoal={resumeGoal}
-    discardGoal={discardGoal} confirmGoal={confirmGoal}
+    discardGoal={discardGoal} confirmGoal={confirmGoal} watchChecks={watchChecks}
     approvePlan={plan=>{review(false);void submit(draft,false,plan)}}
     open={navigate} home={()=>navigate('')} stop={()=>busy.current?.abort()} dismissError={()=>setError(null)} />
 }

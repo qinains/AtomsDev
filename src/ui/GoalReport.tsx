@@ -25,7 +25,7 @@ const results={
   manual:{label:'待确认',Icon:Eye},
 }
 
-function instruction(step:GoalStep) {
+export function instruction(step:GoalStep) {
   switch(step.action) {
     case 'reload':return '刷新页面'
     case 'click':return '点击「'+step.target+'」'

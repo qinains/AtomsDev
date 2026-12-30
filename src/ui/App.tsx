@@ -1,21 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight, ArrowUpRight, Boxes, Check, ChevronDown, ChevronLeft,
   CircleHelp, Clock3, CodeXml, Download, FileCode2, FolderOpen, History, Layers3, Loader,
   MessageSquareText, PencilLine, Plus, Search, Share2, Smartphone, Target, Trash2,
 } from 'lucide-react'
-import type { AppProps, Project } from '../contract'
+import type { AppProps, Project, Version } from '../contract'
+import type { Entry } from '../store'
+import { pluginCommand } from '../workflow-plugins'
 import { Preview, downloadProject, renderers } from '../preview'
 import { DashboardArt, FocusArt, Mark, Sculpture, TravelArt } from './Art'
 import { pendingPlanHint, Workspace } from './Workspace'
 import { Composer, when } from './Composer'
 import { totalUsage } from './usage'
-import { goalLimit, resumeNotice, targetOptions } from './composerPlugins'
+import { goalExample, goalLimit, resumeNotice, targetOptions } from './composerPlugins'
 import { Overlay } from './Overlay'
 import { SharePanel } from './SharePanel'
 import '@fontsource-variable/manrope'
 import './styles.css'
 import './composer.css'
+import './home.css'
 
 type Modal =
   | { kind: 'search' | 'help' | 'history' | 'context' | 'share' }
@@ -29,11 +32,61 @@ const examples = [
   { title: '山野旅行手记', type: '个人网站', Art: TravelArt, prompt: '制作一个名为 Wander 的旅行手记网站，用内联 SVG 绘制夕阳下的橘色群山，首屏为巨大的衬线斜体标题，下方是按目的地筛选的手记卡片。内置几篇示例游记，点击可阅读详情，支持创建和收藏游记。' },
 ]
 
+function ProjectStatus({item,last}:{item:Entry;last?:Version}) {
+  const {budget,goalJob,proposal,runId}=item
+  const deadline=budget?.expiresAt
+  const [expired,expire]=useState(()=>Boolean(deadline && deadline<=Date.now()))
+  useEffect(()=>{
+    if(!deadline || expired) return
+    const timer=setTimeout(()=>expire(true),Math.max(0,deadline-Date.now()))
+    return ()=>clearTimeout(timer)
+  },[deadline,expired])
+  const label=budget
+    ? runId?'待接回任务':budget.invalid?'断点已失效':expired?'断点已过期':'断点可续'
+    : goalJob?.suggestion?'待确认目标'
+    : goalJob?.paused?'目标已暂停'
+    : runId || goalJob?'待接回任务'
+    : proposal?'待确认计划'
+    : item.pendingReview?'待复验'
+    : last?.regression?.findings?.some(f=>f.status==='fail')?'历史功能未通过'
+    : last?.goal?.phase==='review'?'待人工确认'
+    : last?.goal?.phase==='incomplete' || last?.regression && !last.regression.findings?'验收未完成':null
+  if(!label) return null
+  return <span className="project-status">
+    {budget?<Clock3 size={14}/>:<Target size={14}/>}
+    {label}
+    {budget && !budget.invalid && !expired && !runId &&
+      <time>{new Date(budget.expiresAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})} 到期</time>}
+  </span>
+}
+
+type Example = typeof examples[number]
+
 function Intro({app, show}: {app: AppProps; show: Show}) {
   const hasProjects = Boolean(app.projects.length)
   const [tab, select] = useState(hasProjects ? 'recent' : 'ideas')
   const [all, expand] = useState(false)
   const recent = hasProjects && tab === 'recent'
+  const [example,offer]=useState<Example>()
+  const lastRandom=useRef('')
+  const locked=Boolean(pluginCommand(app.draft))
+  const append=example?app.draft+'\n\n'+example.prompt:''
+  useEffect(()=>{
+    if(lastRandom.current!==app.draft) lastRandom.current=''
+  },[app.draft])
+  const fill=(text:string)=>{
+    app.setDraft(text)
+    if(example) {
+      offer(undefined)
+      requestAnimationFrame(()=>document.getElementById('idea')?.focus())
+    } else document.getElementById('idea')?.focus()
+  }
+  const choose=(item:Example,random=false)=>{
+    // Consecutive random picks may cycle only while the generated text is untouched.
+    if(app.draft && !(random && lastRandom.current===app.draft)) return offer(item)
+    lastRandom.current=random?item.prompt:''
+    fill(item.prompt)
+  }
   return <main className="landing">
     <section className="intro" aria-labelledby="home-heading">
       <div className="pitch">
@@ -42,26 +95,31 @@ function Intro({app, show}: {app: AppProps; show: Show}) {
         <p>描述你的想法，AI 将自主规划、编写代码并实时预览。</p>
       </div>
       <Composer app={app} />
+      {app.mode==='build' && !app.run && !app.draft && !app.attachments.length &&
+        <div className="home-trial">
+          <button type="button" aria-describedby="trial-hint" onClick={()=>{
+            app.setMode('goal')
+            fill(goalExample(app.target))
+          }}><Target size={16}/>体验自动验收<ArrowRight size={14}/></button>
+          <small id="trial-hint">填入计数器示例，不自动发送</small>
+        </div>}
     </section>
     <section className="shelf">
       <div className="shelf-heading">
         {hasProjects && <button className={recent?'active':''} onClick={()=>select('recent')}>最近项目</button>}
         <button className={!recent?'active':''} onClick={()=>select('ideas')}>灵感示例</button>
-        {!recent && <button className="text-button quiet shelf-action" onClick={()=>{
+        {!recent && <button className="text-button quiet shelf-action" disabled={locked || Boolean(app.run)} onClick={()=>{
           const next = examples.filter(item=>item.prompt!==app.draft)
-          app.setDraft(next[Math.floor(Math.random()*next.length)].prompt)
-          document.getElementById('idea')?.focus()
+          choose(next[Math.floor(Math.random()*next.length)],true)
         }}><Boxes size={16}/>随机试试</button>}
         {recent && app.projects.length > 6 && <button className="text-button quiet shelf-action" onClick={()=>expand(!all)}>{all?'收起':'查看全部'}<ArrowRight size={15}/></button>}
       </div>
+      {!recent && locked && <p className="example-lock">正在编辑插件命令，清空输入框后可使用示例。</p>}
       <div className="cards">
-        {!recent ? examples.map(({title, prompt, type, Art})=>
-          <button key={title} className="idea-card" onClick={()=>{
-            app.setDraft(prompt)
-            document.getElementById('idea')?.focus()
-          }}>
-            <div className="thumbnail"><Art/></div>
-            <div className="legend"><span>{title}</span><small>{type}</small><ArrowUpRight size={17}/></div>
+        {!recent ? examples.map(item=>
+          <button key={item.title} className="idea-card" disabled={locked || Boolean(app.run)} onClick={()=>choose(item)}>
+            <div className="thumbnail"><item.Art/></div>
+            <div className="legend"><span>{item.title}</span><small>{item.type}</small><ArrowUpRight size={17}/></div>
           </button>) :
           app.projects.slice(0,all?undefined:6).map(item=>{
             const last = item.versions.find(version=>version.id===item.currentId)
@@ -70,6 +128,7 @@ function Intro({app, show}: {app: AppProps; show: Show}) {
                 <div className="thumbnail">
                   {last ? <div className="project-shot" inert><Preview projectId={item.id} files={last.files} thumbnail title={item.name}/></div> : <FileCode2 size={32}/>}
                 </div>
+                <ProjectStatus item={item} last={last}/>
                 <span className="project-name">{item.name}</span>
                 <small>{when(item.updatedAt)}</small>
               </button>
@@ -81,6 +140,18 @@ function Intro({app, show}: {app: AppProps; show: Show}) {
           })}
       </div>
     </section>
+    {example && <Overlay title="如何使用示例？" close={()=>offer(undefined)}>
+      <div className="example-preview">
+        <strong>{example.title}</strong>
+        <p>{example.prompt}</p>
+        <small>{append.length>4000?'追加后超过 4,000 字，请先精简草稿。':'可追加到原文末尾，或用示例替换现有草稿。'}</small>
+        <div className="buttons">
+          <button className="text-button" onClick={()=>offer(undefined)}>取消</button>
+          <button className="secondary" onClick={()=>fill(example.prompt)}>替换草稿</button>
+          <button className="primary" disabled={append.length>4000} onClick={()=>fill(append)}>追加示例</button>
+        </div>
+      </div>
+    </Overlay>}
   </main>
 }
 

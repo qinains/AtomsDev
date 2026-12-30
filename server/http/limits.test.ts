@@ -7,6 +7,33 @@ import {RunLimits} from './limits.js'
 
 const options={hourly:4,daily:8,concurrent:4,perClient:1,minute:2}
 
+test('retry delay rounds up to whole seconds and refused attempts do not shift the rolling window',()=>{
+  const limits=new RunLimits(options)
+  limits.reserve('A',0)!()
+  limits.reserve('A',10000)!()
+  assert.deepEqual(limits.tryReserve('A',42999),{reason:'minute',retryAfter:18})
+  assert.deepEqual(limits.tryReserve('A',59999),{reason:'minute',retryAfter:1})
+  limits.reserve('A',60000)!()
+  limits.reserve('A',70000)!()
+  // Both minute and hour caps are full. The hour cap clears last.
+  assert.deepEqual(limits.tryReserve('A',70000),{reason:'hour',retryAfter:3530})
+  limits.reserve('A',3600000)!()
+})
+
+test('overlapping client and site quotas use the latest expiry even after a limit reduction',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'atoms-rate-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file=join(dir,'quota.json')
+  const limits=new RunLimits({...options,file})
+  limits.reserve('B',0)!()
+  limits.reserve('C',10000)!()
+  limits.reserve('A',86390000)!()
+  const restarted=new RunLimits({...options,file,daily:2,hourly:1})
+  assert.deepEqual(restarted.tryReserve('B',86390000),{reason:'day',retryAfter:20})
+  assert.deepEqual(restarted.tryReserve('A',86390000),{reason:'hour',retryAfter:3600})
+  restarted.reserve('B',86410000)!()
+})
+
 test('rolling minute and hour survive clock boundaries, refused calls do not spend quota',()=>{
   const limits=new RunLimits(options)
   const release=limits.reserve('A',3599990)!

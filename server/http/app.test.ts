@@ -10,6 +10,43 @@ import {providerRegistry} from '../providers.js'
 import {RunLimits} from './limits.js'
 import {AgentError} from '../agent/errors.js'
 
+test('generation 429 gives a precise Retry-After only for timed quotas, never starts a model',async t=>{
+  let now=0, calls=0
+  class ClockLimits extends RunLimits {
+    override tryReserve(client:string){return super.tryReserve(client,now)}
+  }
+  const limits=new ClockLimits({concurrent:2,perClient:1,minute:1,hourly:2,daily:5})
+  const server=studioServer({providers:providerRegistry({DEEPSEEK_API_KEY:'fixture'}),trustProxy:true,timeout:1000,limits},
+    async()=>{calls++;return {files:{},reply:'',state:null}})
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close()})
+  const address=server.address()
+  assert.ok(address && typeof address==='object')
+  const denied=async(client:string,message:string,retry:string|null=null)=>{
+    const response=await fetch('http://127.0.0.1:'+address.port+'/api/generate',{method:'POST',
+      headers:{'content-type':'application/json','x-real-ip':client},body:JSON.stringify({prompt:'private-request'})})
+    assert.equal(response.status,429)
+    assert.equal(response.headers.get('retry-after'),retry)
+    assert.deepEqual(await response.json(),{message})
+  }
+  const a=limits.reserve('A',now)!, b=limits.reserve('B',now)!
+  now=60000
+  await denied('C','当前生成任务较多，请稍后重试。')
+  b()
+  await denied('A','你已有生成任务正在进行，请等任务结束后重试。')
+  a()
+  limits.reserve('C',now)!()
+  now=102001
+  await denied('C','本分钟生成次数已用完，约 18 秒后可重试。','18')
+  now=120000
+  limits.reserve('C',now)!()
+  await denied('C','本小时生成次数已用完，约 59 分钟后可重试。','3540')
+  limits.reserve('B',now)!()
+  await denied('C','全站 24 小时生成额度已用完，约 24 小时后可重试。','86280')
+  assert.equal(calls,0)
+})
+
 test('hourly client, daily global and in-flight limits are independent',()=>{
   const limits = new RunLimits({concurrent:1,hourly:1,daily:2})
   const done = limits.reserve('a',0)!

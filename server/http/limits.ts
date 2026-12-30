@@ -5,6 +5,8 @@ import {isIPv6} from 'node:net'
 
 type Limits = { hourly:number; daily:number; concurrent:number; perClient?:number; minute?:number; file?:string }
 type Hit = { at:number; key:string }
+type Window = 'minute'|'hour'|'day'
+export type Denial = {reason:'client'|'concurrent'} | {reason:Window;retryAfter:number}
 
 function clientKey(client:string) {
   let group=client
@@ -39,13 +41,29 @@ export class RunLimits {
   }
 
   reserve(client:string, now=Date.now()) {
+    const result=this.tryReserve(client,now)
+    return typeof result==='function' ? result : null
+  }
+
+  tryReserve(client:string, now=Date.now()): (()=>void) | Denial {
     const {hourly,daily,concurrent,minute=hourly,perClient=concurrent,file}=this.limits
     const key=clientKey(client)
     const inUse=this.inUse.get(key)??0
-    if(this.active>=concurrent || inUse>=perClient) return null
     const recent=this.hits.filter(h=>now-h.at<86400000)
     const hour=recent.filter(h=>h.key===key && now-h.at<3600000)
-    if(recent.length>=daily || hour.length>=hourly || hour.filter(h=>now-h.at<60000).length>=minute) return null
+    const lastMinute=hour.filter(h=>now-h.at<60000)
+    // All full windows must clear. A restored ledger can exceed a newly lowered cap.
+    let wait=0, reason:Window='day'
+    for(const [name,rows,cap,width] of [
+      ['day',recent,daily,86400000],['hour',hour,hourly,3600000],['minute',lastMinute,minute,60000],
+    ] as const) {
+      if(rows.length<cap) continue
+      const expiry=rows.sort((a,b)=>a.at-b.at)[rows.length-cap].at+width
+      if(expiry-now>wait) {wait=expiry-now;reason=name}
+    }
+    if(wait) return {reason,retryAfter:Math.ceil(wait/1000)}
+    if(inUse>=perClient) return {reason:'client'}
+    if(this.active>=concurrent) return {reason:'concurrent'}
     recent.push({at:now,key})
     if(file) {
       writeFileSync(file+'.tmp',JSON.stringify(recent),{mode:0o600})

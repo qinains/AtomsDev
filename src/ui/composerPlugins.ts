@@ -13,6 +13,8 @@ export const targetOptions: Record<AppProps['target'],{
 
 export const webTargets = ['app','web','react'] as const
 export const goalLimit='自动流程最多消耗 3 次生成额度'
+export const goalExample=(target:AppProps['target'])=>
+  '做一个计数器，初始显示 0，点击「+1」后显示 1，'+(target==='expo'?'点击「清零」后回到 0。':'刷新页面后仍显示 1。')
 export const resumeNotice='手动继续已停止的生成步骤可能再次计入额度。每次从断点继续另占 1 次生成额度。'
 
 export const modeOptions = {

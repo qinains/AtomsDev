@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import JSZip from 'jszip'
+import { clickPreview } from './preview-actions.mjs'
 
 const origin = new URL(process.env.BASE_URL || 'http://127.0.0.1:17843').origin
 const source = `import React, { useState } from 'react'
@@ -23,7 +24,7 @@ const files = { 'app/index.tsx': source }
 
 async function exercise(app) {
   await app.getByText('Count 0', { exact: true }).waitFor()
-  await app.getByText('Increase', { exact: true }).click()
+  await clickPreview(app, app.getByText('Increase', { exact: true }))
   await app.getByText('Count 1', { exact: true }).waitFor()
 }
 

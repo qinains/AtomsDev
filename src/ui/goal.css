@@ -36,3 +36,23 @@
 .goal-detail li,.goal-detail p { white-space:pre-wrap }
 .goal-finding { border-top:1px solid var(--line); margin-top:8px; padding-top:8px }
 .goal-finding p { margin-top:2px }
+.regression,.watch-checks { margin-top:9px; font-size:13px; line-height:1.55; overflow-wrap:anywhere }
+.regression { background:#fff; border:1px solid var(--line); padding:0 12px; border-radius:12px }
+.watch-checks { padding:0 4px; color:#5f5a52 }
+:is(.regression,.watch-checks) summary {
+  cursor:pointer; display:flex; align-items:center; gap:6px; padding:8px 0; font-weight:600;
+}
+:is(.regression,.watch-checks) summary::-webkit-details-marker { display:none }
+:is(.regression,.watch-checks) summary::after {
+  content:""; margin:0 4px 3px auto; width:6px; height:6px; border:solid currentColor;
+  border-width:0 1.5px 1.5px 0; transform:rotate(45deg);
+}
+:is(.regression,.watch-checks) details[open] summary::after { transform:rotate(225deg) }
+.regression .lost { color:#b23128 }
+.regression .passed { color:#24754f }
+.regression details>div { border-top:1px solid var(--line); padding:9px 0 }
+.regression div svg { vertical-align:middle; margin-right:5px }
+:is(.regression,.watch-checks) p { color:#706b63; font-size:12px; margin:4px 0 }
+.regression button { background:var(--soft); font-size:12px; padding:6px 10px; margin:0 0 10px }
+.watch-checks label { display:flex; align-items:flex-start; gap:6px; padding:5px 0; cursor:pointer }
+.watch-checks input { margin-top:4px; flex:none; accent-color:var(--orange) }

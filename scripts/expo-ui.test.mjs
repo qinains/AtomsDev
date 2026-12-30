@@ -1,6 +1,7 @@
 import {after,before,test} from 'node:test'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
+import {clickPreview} from './preview-actions.mjs'
 
 const origin=process.env.BASE_URL||'http://127.0.0.1:17843'
 const source=[
@@ -74,7 +75,7 @@ test('Expo first build fits the phone at 1500x870 and keeps the iframe on device
   assert.equal(requests[0].target,'expo')
   await checkPhone(page)
   const app=frame.contentFrame()
-  await app.getByText('点击 0').click()
+  await clickPreview(app,app.getByText('点击 0'))
   await app.getByText('点击 1').waitFor()
   const sameFrame=await frame.elementHandle()
   await page.getByText('代码',{exact:true}).click()
@@ -90,7 +91,7 @@ test('Expo first build fits the phone at 1500x870 and keeps the iframe on device
   await page.getByTitle('手机预览').click()
   await checkPhone(page)
   assert.ok(await sameFrame.evaluate(el=>el.isConnected))
-  await app.getByText('点击 1').click()
+  await clickPreview(app,app.getByText('点击 1'))
   await app.getByText('点击 2').waitFor()
   await page.reload()
   await frame.waitFor()
@@ -104,7 +105,7 @@ test('Expo phone scales down in a short desktop window without clipping or break
   const app=page.frameLocator('.stage iframe')
   await app.getByText('点击 0').waitFor()
   await checkPhone(page)
-  await app.getByText('点击 0').click()
+  await clickPreview(app,app.getByText('点击 0'))
   await app.getByText('点击 1').waitFor()
 })
 
