@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import App from './ui/App'
+import { removeProjectStorage } from './preview'
+import { commit, list, sorted, type Entry } from './store'
+import { generate } from './stream'
+import type { AgentEvent, AppProps, Version } from './contract'
+
+const uuid = () => crypto.randomUUID()
+const routeId = () => location.hash.slice(1)
+const timestamp = (row:Entry) => Math.max(Date.now(),row.updatedAt+1)
+
+function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
+  const [projects,setProjects] = useState(initial)
+  const [id,setId] = useState(routeId)
+  const project = projects.find(p=>p.id===id) ?? null
+  const current = project?.versions.find(v=>v.id===project.currentId) ?? null
+  const [draft,setDraft] = useState(project?.pending ?? '')
+  const [error,setError] = useState(bootError)
+  const [model,setModel] = useState('DeepSeek')
+  const [run,setRun] = useState<AppProps['run']>(null)
+  const busy = useRef<AbortController|null>(null)
+
+  useEffect(()=>{
+    fetch('/api/config').then(r=>r.json()).then(data=>setModel(data.model)).catch(()=>{})
+  },[])
+
+  function switchTo(next:string) {
+    setId(next)
+    setDraft(projects.find(p=>p.id===next)?.pending ?? '')
+    setError(null)
+  }
+
+  useEffect(()=>{
+    document.title = project ? project.name+' · AtomsDev' : 'AtomsDev · AI 应用工作室'
+    const back = () => {
+      if (busy.current) history.pushState(null,'','#'+id)
+      else switchTo(routeId())
+    }
+    const warn = (e:BeforeUnloadEvent)=> { if(busy.current) e.preventDefault() }
+    window.addEventListener('popstate',back)
+    window.addEventListener('beforeunload',warn)
+    return ()=>{
+      window.removeEventListener('popstate',back)
+      window.removeEventListener('beforeunload',warn)
+    }
+  },[project,projects,id])
+
+  function navigate(next:string) {
+    if (busy.current) return
+    history.pushState(null,'',next?'#'+next:'/')
+    switchTo(next)
+  }
+
+  const failure = (err:unknown) => setError(err instanceof Error ? err.message : '操作未完成，请重试。')
+
+  async function save(next:Entry, old?:Entry) {
+    await commit(next.id,old?.updatedAt,next)
+    setProjects(rows=>sorted([next,...rows.filter(row=>row.id!==next.id)]))
+  }
+
+  async function remove(key:string) {
+    const row = projects.find(p=>p.id===key)
+    if (!row || busy.current) return
+    try {
+      await commit(key,row.updatedAt,null)
+      removeProjectStorage(key)
+      setProjects(rows=>rows.filter(p=>p.id!==key))
+      if (key===id) navigate('')
+    } catch (e) {failure(e)}
+  }
+
+  function rename(key:string,name:string) {
+    const row = projects.find(p=>p.id===key)
+    if (!row || !name.trim() || busy.current) return
+    void save({...row,name:name.trim().slice(0,80),updatedAt:timestamp(row)},row).catch(failure)
+  }
+
+  function append(row:Entry,version:Version) {
+    return save({...row,updatedAt:timestamp(row),pending:undefined,
+      versions:[...row.versions,version],currentId:version.id},row)
+  }
+
+  function restore(key:string) {
+    if (!project || busy.current) return
+    const index = project.versions.findIndex(v=>v.id===key)
+    if (index===-1 || key===current?.id) return
+    const version = project.versions[index]
+    setError(null)
+    void append(project,{...version,id:uuid(),createdAt:Date.now(),prompt:'恢复版本 V'+(index+1),
+      reply:'已恢复此版本的文件和工作上下文。之后的版本仍可在历史中查看。',events:[]}).catch(failure)
+  }
+
+  async function submit(value:string) {
+    const prompt = value.trim()
+    if (busy.current || !prompt) return
+    if (prompt.length>4000) return setError('请将需求缩短到 4,000 字以内。')
+    const controller = new AbortController()
+    busy.current = controller
+    const base = project ?? {id:uuid(),name:Array.from(prompt.replace(/\s+/g,' ')).slice(0,24).join(''),
+      updatedAt:0,versions:[],currentId:''}
+    const row:Entry = {...base,pending:prompt,updatedAt:timestamp(base)}
+    setError(null)
+    setRun({prompt,events:[],text:''})
+    setDraft('')
+    const events:AgentEvent[] = []
+    try {
+      await save(row,project??undefined)
+      if (!project) {
+        history.pushState(null,'','#'+row.id)
+        setId(row.id)
+      }
+      const result = await generate(prompt,current,controller.signal,event=>{
+        if (event.type!=='delta') events.push(event)
+        setRun(prev=>prev && (event.type==='delta'
+          ? {...prev,text:prev.text+event.text}
+          : {...prev,events:[...prev.events,event]}))
+      })
+      controller.signal.throwIfAborted()
+      await append(row,{id:uuid(),createdAt:Date.now(),prompt,events,...result})
+    } catch(e) {
+      setDraft(prompt)
+      if (!controller.signal.aborted) failure(e)
+    } finally {
+      busy.current = null
+      setRun(null)
+    }
+  }
+
+  return <App {...{projects,project,current,draft,setDraft,run,error,model,rename,remove,submit,restore}}
+    open={navigate} home={()=>navigate('')} stop={()=>busy.current?.abort()} dismissError={()=>setError(null)} />
+}
+
+const root = createRoot(document.getElementById('root')!)
+list().then(initial=>root.render(<Studio initial={initial} bootError={null}/>))
+  .catch(()=>root.render(<Studio initial={[]} bootError="无法读取本地项目，请启用浏览器存储并刷新。"/>))

@@ -1,0 +1,21 @@
+[Unit]
+Description=AtomsDev studio
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/atomsdev/current
+EnvironmentFile=/etc/atomsdev.env
+ExecStart=/opt/atomsdev/bin/bun /opt/atomsdev/current/server.mjs
+Restart=on-failure
+RestartSec=4
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+MemoryMax=384M
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,38 @@
+{
+  "name": "atomsdev",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "concurrently --kill-others \"tsx watch server/index.ts\" \"vite\"",
+    "start": "tsx server/index.ts",
+    "build": "tsc --noEmit && vite build",
+    "test": "tsx --test 'server/**/*.test.ts' 'src/**/*.test.ts'",
+    "bundle": "npm run build && bun build server/index.ts --target=bun --outfile=.local/server.mjs",
+    "browser": "node scripts/browser.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
+    "acorn": "^8.19.2",
+    "jszip": "^3.10.2",
+    "lucide-react": "^1.97.0",
+    "parse5": "^8.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "playwright": "^1.66.1",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

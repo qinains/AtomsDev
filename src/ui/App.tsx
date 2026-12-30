@@ -1,0 +1,263 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import {
+  ArrowRight, ArrowUpRight, Boxes, Check, ChevronLeft,
+  CircleHelp, Clock3, Download, FileCode2, FolderOpen, History, Layers3, Loader,
+  MessageSquareText, PencilLine, Plus, Search, Trash2, X,
+} from 'lucide-react'
+import type { AgentEvent, AppProps, Project } from '../contract'
+import { Preview, downloadProject } from '../preview'
+import { DashboardArt, FocusArt, Mark, Sculpture, TravelArt } from './Art'
+import { Workspace } from './Workspace'
+import { Composer, when } from './Composer'
+import '@fontsource-variable/manrope'
+import './styles.css'
+
+type Modal =
+  | { kind: 'search' | 'help' | 'history' | 'context' }
+  | { kind: 'rename' | 'remove'; item: Project }
+
+type Show = (dialog: Modal) => void
+
+const examples = [
+  { title: '个人财务仪表盘', type: '数据看板', Art: DashboardArt, prompt: '制作一款名为 Folio 的个人财务仪表盘。采用松绿色和浅奶油色的卡片布局，展示余额、收支趋势图和按日消费柱状图。预填一些示例数据，支持添加和删除收支、筛选月份，自动在本地保存。' },
+  { title: '沉浸式番茄钟', type: '效率工具', Art: FocusArt, prompt: '帮我制作一个沉浸式番茄钟，薰衣草紫和粉色渐变山峦背景，半透明玻璃质感圆形倒计时，白色大数字。支持开始、暂停和重置，切换 25 分钟专注和 5 分钟休息模式，记录今日完成次数。' },
+  { title: '山野旅行手记', type: '个人网站', Art: TravelArt, prompt: '制作一个名为 Wander 的旅行手记网站，用内联 SVG 绘制夕阳下的橘色群山，首屏为巨大的衬线斜体标题，下方是按目的地筛选的手记卡片。内置几篇示例游记，点击可阅读详情，支持创建和收藏游记。' },
+]
+
+function Intro({app, show}: {app: AppProps; show: Show}) {
+  const hasProjects = Boolean(app.projects.length)
+  const [tab, select] = useState(hasProjects ? 'recent' : 'ideas')
+  const [all, expand] = useState(false)
+  const recent = hasProjects && tab === 'recent'
+  return <main className="landing">
+    <section className="intro" aria-labelledby="home-heading">
+      <Sculpture/>
+      <div className="pitch">
+        <h1 id="home-heading">把想法变成应用<span>。</span></h1>
+        <p>描述你的想法，AI 将自主规划、编写代码并实时预览。</p>
+      </div>
+      <Composer app={app} />
+    </section>
+    <section className="shelf">
+      <div className="shelf-heading">
+        {hasProjects && <button className={recent?'active':''} onClick={()=>select('recent')}>最近项目</button>}
+        <button className={!recent?'active':''} onClick={()=>select('ideas')}>灵感示例</button>
+        {!recent && <button className="text-button quiet shelf-action" onClick={()=>{
+          const next = examples.filter(item=>item.prompt!==app.draft)
+          app.setDraft(next[Math.floor(Math.random()*next.length)].prompt)
+          document.getElementById('idea')?.focus()
+        }}><Boxes size={16}/>随机试试</button>}
+        {recent && app.projects.length > 6 && <button className="text-button quiet shelf-action" onClick={()=>expand(!all)}>{all?'收起':'查看全部'}<ArrowRight size={15}/></button>}
+      </div>
+      <div className="cards">
+        {!recent ? examples.map(({title, prompt, type, Art})=>
+          <button key={title} className="idea-card" onClick={()=>{
+            app.setDraft(prompt)
+            document.getElementById('idea')?.focus()
+          }}>
+            <div className="thumbnail"><Art/></div>
+            <div className="legend"><span>{title}</span><small>{type}</small><ArrowUpRight size={17}/></div>
+          </button>) :
+          app.projects.slice(0,all?undefined:6).map(item=>{
+            const last = item.versions.find(version=>version.id===item.currentId)
+            return <article className="project-card" key={item.id}>
+              <button className="idea-card" onClick={()=>app.open(item.id)}>
+                <div className="thumbnail">
+                  {last ? <div className="project-shot" inert><Preview projectId={item.id} files={last.files} thumbnail title={item.name}/></div> : <FileCode2 size={32}/>}
+                </div>
+                <span className="project-name">{item.name}</span>
+                <small>{when(item.updatedAt)}</small>
+              </button>
+              <div className="project-actions">
+                <button className="icon" title="重命名项目" onClick={()=>show({kind:'rename',item})}><PencilLine/></button>
+                <button className="icon remove" title="删除项目" onClick={()=>show({kind:'remove',item})}><Trash2/></button>
+              </div>
+            </article>
+          })}
+      </div>
+    </section>
+  </main>
+}
+
+function Header({app, show}:{app:AppProps; show:Show}) {
+  const { project, current, run } = app
+  const [busy, setBusy] = useState(false)
+  async function save() {
+    if (!current || !project) return
+    setBusy(true)
+    try { await downloadProject(current.files, project.name) }
+    catch { window.alert('下载失败，请稍后重试。') }
+    finally { setBusy(false) }
+  }
+  return <header className="top">
+    <button className="wordmark" disabled={Boolean(run)} onClick={app.home} title="返回首页">
+      {project && <ChevronLeft size={17}/>}
+      <Mark/><span>AtomsDev</span>
+    </button>
+    {project && <>
+      <span className="divider">/</span>
+      <button title="重命名项目" className="project-title" disabled={Boolean(run)} onClick={()=>show({kind:'rename',item:project})}>
+        <span>{project.name}</span><PencilLine size={14}/>
+      </button>
+    </>}
+    <div className="nav-actions">
+      {project ? <>
+        <button title="上下文" className="text-button" onClick={()=>show({kind:'context'})}><Layers3/><span>上下文</span></button>
+        <button title="历史版本" className="text-button" onClick={()=>show({kind:'history'})}><History/><span>历史版本</span></button>
+        <button title="下载源码" disabled={!current || busy} className="primary dark" onClick={save}>{busy?<Loader className="spin"/>:<Download/>}<span>下载源码</span></button>
+      </> : <>
+        <button className="search-trigger" onClick={()=>show({kind:'search'})} title="查找项目"><Search size={16}/><span>查找项目</span><kbd>{/Mac/i.test(navigator.platform)?'⌘ K':'Ctrl K'}</kbd></button>
+        <button className="icon" onClick={()=>show({kind:'help'})} title="使用帮助"><CircleHelp/></button>
+      </>}
+    </div>
+  </header>
+}
+
+function Overlay({children, title, close}: {children:ReactNode; title:string; close:()=>void}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(()=>{
+    const dialog = ref.current!
+    dialog.showModal()
+    dialog.querySelector('input')?.focus()
+    return ()=>dialog.close()
+  },[])
+  return <dialog ref={ref} aria-label={title} onCancel={close} onClick={e=>{if(e.target===ref.current) close()}}>
+    <div className="dialog-card">
+      <div className="dialog-top"><h2>{title}</h2><button className="icon" title="关闭" onClick={close}><X/></button></div>
+      {children}
+    </div>
+  </dialog>
+}
+
+type Usage = Extract<AgentEvent,{type:'usage'}>
+type Memory = {
+  turns: {id:number; request:string; reply:string}[]
+  keep: number[]
+  note: string
+}
+
+function WorkingMemory({state}: {state:unknown}) {
+  if (!state || typeof state!=='object') return null
+  const {turns, keep, note} = state as Memory
+  if (!Array.isArray(turns) || !Array.isArray(keep) || !turns.length) return null
+  const active = new Set(keep)
+  return <>
+    <h3>项目记忆</h3>
+    <div className="memory-note">
+      {typeof note==='string' && note && <p>{note}</p>}
+      <div className="turn-segments" aria-hidden="true">
+        {turns.map(turn=><span className={active.has(turn.id)?'kept':''} key={turn.id}/>)}
+      </div>
+      <details>
+        <summary>已保留 {active.size} 轮 · 已折叠 {turns.length-active.size} 轮 <ChevronLeft size={14}/></summary>
+        {turns.map(turn=><div key={turn.id}>
+          <strong>#{turn.id} · {active.has(turn.id)?'保留':'折叠'}</strong>
+          <p>{String(turn.request)}</p>
+        </div>)}
+      </details>
+    </div>
+  </>
+}
+
+function Context({app}:{app:AppProps}) {
+  const versions = app.project?.versions || []
+  const events = app.run?.events ?? app.current?.events ?? []
+  const usages = events.filter((e):e is Usage=>e.type==='usage')
+  const usage = usages.at(-1)
+  const actions = [...versions.map(v=>v.events),...(app.run?[app.run.events]:[])]
+    .flatMap((rows,i)=>rows.flatMap(row=>row.type==='context'?[{...row,version:i+1}]:[])).reverse()
+  return <section className="context-report">
+    <p>智能体按需保留对话、折叠无关细节。未选中的历史仍可检索，不会改写原始对话。</p>
+    <WorkingMemory state={app.current?.state}/>
+    <h3>{app.run?'本次构建':'当前版本'} · Token 用量</h3>
+    {usage ? <dl>
+      <div><dt>最近输入</dt><dd>{usage.input.toLocaleString()}</dd></div>
+      {usage.cached!=null && <div><dt>其中命中缓存</dt><dd>{usage.cached.toLocaleString()}</dd></div>}
+      <div><dt>累计输出</dt><dd>{usages.reduce((n,e)=>n+e.output,0).toLocaleString()}</dd></div>
+      <div><dt>模型调用</dt><dd>{usages.length}</dd></div>
+    </dl> : <p>暂无模型用量报告。</p>}
+    <h3>上下文操作记录</h3>
+    {!actions.length && <p>暂无上下文操作。多轮修改时，智能体按需整理工作上下文。</p>}
+    {actions.map((action,i)=><div className="context-line" key={i}>
+      <strong>V{action.version} · {action.action}</strong>
+      <p>{action.detail}</p>
+    </div>)}
+  </section>
+}
+
+function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
+  const [value,setValue] = useState(modal.kind==='rename'?modal.item.name:'')
+  if (modal.kind==='help') return <Overlay title="使用 AtomsDev" close={close}>
+    <div className="help">
+      <h3><MessageSquareText/>用一句话开始</h3>
+      <p>输入你想要的功能、页面和风格，或点击灵感示例填入需求。按 Enter 开始构建，Shift + Enter 换行。</p>
+      <h3><Layers3/>预览并持续修改</h3>
+      <p>在右侧操作生成的应用，通过对话继续调整。每次成功构建会保存一个版本，可随时恢复、下载源码。</p>
+      <h3><FolderOpen/>项目保存在本机</h3>
+      <p>项目与版本保存在当前浏览器。清理浏览数据会丢失记录，请及时下载。生成时需求和相关代码会发送给模型，请勿输入敏感信息。</p>
+    </div>
+  </Overlay>
+  if (modal.kind==='context') return <Overlay title="工作上下文" close={close}><Context app={app}/></Overlay>
+  if (modal.kind==='history') {
+    const versions = app.project?.versions || []
+    return <Overlay title="历史版本" close={close}>
+      <p>{versions.length?'恢复将创建一份新版本，保留已有的所有修改记录。':'首次构建成功后即可查看历史版本。'}</p>
+      {[...versions].reverse().map((v,i)=><div className="version-item" key={v.id}>
+        <div><strong>V{versions.length-i}</strong><small>{when(v.createdAt)}</small><p>{v.prompt}</p></div>
+        {app.current?.id===v.id?<span className="current"><Check size={14}/>当前</span>:
+        <button className="secondary" disabled={Boolean(app.run)} onClick={()=>{app.restore(v.id); close()}}>恢复</button>}
+      </div>)}
+    </Overlay>
+  }
+  if (modal.kind==='search') {
+    const matches = app.projects.filter(p=>p.name.toLowerCase().includes(value.trim().toLowerCase()))
+    return <Overlay title="查找项目" close={close}>
+      <form onSubmit={e=>{e.preventDefault(); if(matches[0]) {app.open(matches[0].id); close()}}}>
+        <input aria-label="搜索项目" value={value} onChange={e=>setValue(e.target.value)} placeholder="输入项目名称…"/>
+      </form>
+      {matches.map(p=><button key={p.id} className="match" onClick={()=>{app.open(p.id);close()}}><Clock3 size={16}/><span>{p.name}</span><small>{when(p.updatedAt)}</small></button>)}
+      {!matches.length && <p>{app.projects.length?'没有找到匹配的项目。':'当前浏览器还没有项目。'}</p>}
+      <button className="match" onClick={()=>{close();document.getElementById('idea')?.focus()}}><Plus size={16}/>新建项目</button>
+    </Overlay>
+  }
+  if (modal.kind==='rename' || modal.kind==='remove') {
+    const rename = modal.kind==='rename'
+    return <Overlay title={rename?'重命名项目':'删除项目？'} close={close}>
+      <form onSubmit={e=>{
+        e.preventDefault()
+        if(rename) app.rename(modal.item.id,value.trim())
+        else app.remove(modal.item.id)
+        close()
+      }}>
+        {rename ? <input aria-label="项目名称" value={value} maxLength={80} onChange={e=>setValue(e.target.value)}/> :
+          <p>「{modal.item.name}」的所有版本都会被删除，且无法恢复。</p>}
+        <div className="buttons">
+          <button type="button" className="secondary" onClick={close}>取消</button>
+          <button className={'primary '+(rename?'dark':'danger')} disabled={rename&&!value.trim()}>{rename?'保存':'确认删除'}</button>
+        </div>
+      </form>
+    </Overlay>
+  }
+  return null
+}
+
+export default function App(app:AppProps) {
+  const [modal, show] = useState<Modal|null>(null)
+  useEffect(()=>{
+    show(null)
+    function shortcuts(e:KeyboardEvent) {
+      if(!app.project && (e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='k') {
+        e.preventDefault()
+        show({kind:'search'})
+      }
+    }
+    window.addEventListener('keydown',shortcuts)
+    return ()=>window.removeEventListener('keydown',shortcuts)
+  },[app.project?.id])
+  return <div className={app.project?'studio':'home'}>
+    <Header app={app} show={show}/>
+    {app.project ? <Workspace key={app.project.id} app={app} inspect={()=>show({kind:'context'})}/> : <Intro app={app} show={show}/>}
+    {modal && <Popup modal={modal} app={app} close={()=>show(null)}/>}
+  </div>
+}
