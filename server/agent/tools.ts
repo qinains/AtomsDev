@@ -5,6 +5,7 @@ import { checkSize, pathsFor, validate } from './validate.js'
 
 export interface Workspace {
   files: Files
+  prompt?: string
   history: WorkingHistory
   emit: Emit
   signal: AbortSignal
@@ -135,7 +136,7 @@ const saveProject = (target: 'app' | 'expo' | 'react', priorIds: number[]): Tool
     const check = { app: '页面结构与脚本语法', expo: 'Expo TSX 组件与依赖', react: 'React TSX 组件与依赖' }[target]
     emit({ type: 'status', text: '正在检查' + check })
     try {
-      validate(draft, target)
+      validate(draft, target, [...history.activeRequests, workspace.prompt ?? ''])
     } catch (error) {
       emit({ type: 'status', text: '发现代码问题，正在修复草稿' })
       throw new Error('Draft updated but invalid. Fix the draft via save_project: ' + (error as Error).message)

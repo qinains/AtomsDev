@@ -247,6 +247,27 @@ test('small revisions receive source once, separately from instructions, and nev
   assert.doesNotMatch(JSON.stringify(large.requests[0].messages),/initial-secret/)
 })
 
+test('multi-turn edits repair ambiguous button names from active requirements without reviving folded requirements', async()=>{
+  const prompt='给卡片加一行说明'
+  const state={turns:[{id:1,request:'增加“预约”按钮',reply:'完成'}],keep:[1],note:''}
+  const html='<button><span>预约</span><small>仅剩 2 位</small></button>'
+  const js='document.querySelector("button").onclick=()=>{}'
+  const ambiguous=batch(call('save_project',{...save,changes:[{path:'index.html',content:html}]}))
+  const fix=batch(call('save_project',{...save,changes:[{path:'index.html',find:'<button>',content:'<button aria-label="预约">'}]}))
+  const base={...input,files:{'app.js':js},prompt,state}
+  const checked=script(ambiguous,fix)
+  const result=await generate(base,checked.emit,checked)
+  assert.equal(checked.requests.length,2)
+  assert.match(checked.requests[1].messages.at(-1)!.content,/aria-label/)
+  assert.match(result.files['index.html'],/aria-label="预约"/)
+  const inactive=script(ambiguous)
+  await generate({...base,state:{...state,keep:[]}},inactive.emit,inactive)
+  assert.equal(inactive.requests.length,1)
+  const direct=script(ambiguous,fix)
+  await generate({...base,prompt:'新增「预约」按钮',state:null},direct.emit,direct)
+  assert.equal(direct.requests.length,2)
+})
+
 test('request and cumulative character limits stop unproductive agents', async () => {
   const search = batch(call('context_history', { action: 'list' }))
   const loop = script(...Array(8).fill(search))

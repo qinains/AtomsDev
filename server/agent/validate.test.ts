@@ -52,6 +52,18 @@ test('reported values must stay accessible even when grouped with decorative gra
   check('<div aria-hidden="false">' + value + '</div>')
 })
 
+test('only explicit quoted button contracts with extra visible fragments require disambiguation',()=>{
+  const contract=(html:string,prompt='Use the "Save" button')=>validate({'index.html':html},'app',[prompt])
+  const button='<button type="reset"><span>Save</span><span>24</span></button>'
+  assert.throws(()=>contract(button),/aria-label/)
+  contract(button,'Use a card titled "Save"')
+  contract(button.replace('>24',' aria-hidden="true">24'))
+  contract(button.replace('>24',' hidden>24'))
+  contract(button.replace('type=', 'aria-labelledby="label" type='))
+  contract('<button type="reset">Save</button>')
+  contract('<button type="reset"><span>New</span><span>24</span></button>')
+})
+
 test('classic scripts share globals but not handler or function locals', () => {
   const html = '<button onclick="const clock=0">Go</button><script>let clock=0</script>'
   for (const script of ['const clock=1', 'function clock(){}', 'class clock {}', 'var clock=1']) {

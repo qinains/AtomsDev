@@ -72,7 +72,7 @@ export async function generate(input: GenerationInput, notify: Emit, plugins: Ag
   }
   const point = input.resumePoint
   const history = point ? point.history.fork(emit) : new WorkingHistory(input.state, emit)
-  const workspace: Workspace = { files: { ...(point?.files ?? input.files) }, history, emit, signal }
+  const workspace: Workspace = { files: { ...(point?.files ?? input.files) }, history, emit, signal, prompt }
   const registry = new Map<string, ToolPlugin>()
   const builtins = toolsFor(runtime, history.priorTurnIds)
   const extensions = plugins.tools ?? []

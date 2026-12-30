@@ -49,7 +49,7 @@ function syntaxCheck(source: string, filename: string, globals?: Map<string, boo
   }
 }
 
-export function validate(files: Files, target = inferTarget(files)) {
+export function validate(files: Files, target = inferTarget(files), requests: string[] = []) {
   checkSize(files, target)
   if (target === 'expo' || target === 'react') {
     const path = screens[target]
@@ -58,6 +58,14 @@ export function validate(files: Files, target = inferTarget(files)) {
     return
   }
   if (!files['index.html']?.trim()) throw new Error('Missing index.html')
+  // Only enforce explicitly named controls. Static fragments are a narrow
+  // early warning; runtime names and behaviour still need browser checks.
+  const labels = new Set<string>()
+  for (const request of requests) {
+    for (const match of request.matchAll(/[“「"]([^”」"\n]{1,60})[”」"](?:[，,]?\s*(?:加一个|添加一个)?同名)?\s*(?:按钮|button\b)/gi)) {
+      labels.add(match[1].trim())
+    }
+  }
   const pending = parse(files['index.html']).childNodes.filter(dom.isElementNode)
     .map(element => ({ element, suppressed: false, concealed: false }))
   let hasBody = false
@@ -74,6 +82,18 @@ export function validate(files: Files, target = inferTarget(files)) {
     const concealed = entry.concealed || element.attrs.some(a => a.name === 'hidden' || a.name === 'inert') ||
       /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(attr('style'))
     const role = attr('role').trim().toLowerCase()
+    if (labels.size && name === 'button' && !suppressed && !concealed && !attr('aria-label') && !attr('aria-labelledby')) {
+      const fragments = element.childNodes.flatMap(node => {
+        if (dom.isTextNode(node)) return [node.value.trim()]
+        if (!dom.isElementNode(node) || node.attrs.some(a => a.name === 'hidden' ||
+          (a.name === 'aria-hidden' && a.value === 'true'))) return []
+        return node.childNodes.filter(dom.isTextNode).map(n => n.value.trim())
+      }).filter(Boolean)
+      const label = fragments.find(text => labels.has(text))
+      if (label && fragments.length > 1) {
+        throw new Error('The button named ' + JSON.stringify(label) + ' has extra text. Set its exact aria-label and check other named buttons.')
+      }
+    }
     if (suppressed && !concealed && ['status', 'timer', 'alert', 'log', 'meter', 'progressbar'].includes(role)) {
       throw new Error('role=' + role + ' is inside aria-hidden. Hide only decorative graphics, not the live value or its ancestors.')
     }

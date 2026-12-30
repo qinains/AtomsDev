@@ -101,6 +101,10 @@ export class WorkingHistory {
     return this.turns.map(t => t.id)
   }
 
+  get activeRequests() {
+    return this.turns.filter(t => this.view.keep.includes(t.id)).map(t => t.request)
+  }
+
   private ids() {
     return [...this.priorTurnIds, ...this.batches.keys()]
   }
