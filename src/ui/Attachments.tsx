@@ -19,7 +19,7 @@ function PreviewAttachment({file,close}:{file:Attachment;close:()=>void}) {
 export function useAttachments(app:AppProps) {
   const {attachments:items, setAttachments, project, providers, providerId} = app
   const running=Boolean(app.run)
-  const input=useRef<HTMLInputElement>(null)
+  const picker=useRef<HTMLInputElement>(null)
   const active=useRef<symbol|null>(null)
   const [reading,parse]=useState(false)
   const [dragging,drag]=useState(false)
@@ -92,17 +92,12 @@ export function useAttachments(app:AppProps) {
     },
   }
 
-  const button=<>
-    <input type="file" aria-label="选择文件" hidden multiple accept={accept} ref={input}
+  const input=<input type="file" aria-label="选择文件" hidden multiple accept={accept} ref={picker}
       disabled={running||reading} onChange={e=>{
         const files=Array.from(e.target.files??[])
         e.target.value=''
         void add(files)
       }}/>
-    <button type="button" className="icon attach" title="添加附件" aria-label="添加附件"
-      aria-description="支持选择或拖入文档、粘贴图片，最多 4 份，含 2 张图片。"
-      disabled={running||reading||items.length>=4} onClick={()=>input.current?.click()}><Paperclip/></button>
-  </>
 
   const tray=<>
     {dragging && <div className="drop-layer"><Paperclip size={18}/>松开以添加附件</div>}
@@ -130,7 +125,8 @@ export function useAttachments(app:AppProps) {
   </>
 
   return {
-    handlers, button, tray, hasImages,
+    handlers, input, tray, hasImages,
+    chooseFile:running||reading||items.length>=4 ? undefined : ()=>picker.current?.click(),
     blocked:reading||Boolean(error||incompatible),
     dialog:view && <PreviewAttachment file={view} close={()=>preview(null)}/>,
   }

@@ -19,6 +19,31 @@ test('hourly client, daily global and in-flight limits are independent',()=>{
   assert.ok(limits.reserve('b',86400000))
 })
 
+test('mode, website target and confirmed plan are validated before quota and pinned to the run',async t=>{
+  const calls:unknown[]=[]
+  const server=studioServer({providers:providerRegistry({DEEPSEEK_API_KEY:'fixture'}),trustProxy:false,timeout:1000,
+    limits:new RunLimits({concurrent:1,hourly:2,daily:2})},async ({mode,target,plan})=>{
+    calls.push({mode,target,plan})
+    return {files:{},reply:'',state:null,proposal:mode==='plan'?'1. 布局\n2. 交互':undefined}
+  })
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close()})
+  const address=server.address()
+  assert.ok(address && typeof address==='object')
+  const post=(body:object)=>fetch('http://127.0.0.1:'+address.port+'/api/generate',{method:'POST',
+    headers:{'content-type':'application/json'},body:JSON.stringify({prompt:'主页',...body})})
+  for(const body of [{mode:'other'},{mode:null},{target:'video'},{plan:{}},{plan:' '},
+    {plan:'x'.repeat(2001)},{mode:'plan',plan:'wrong'}]) assert.equal((await post(body)).status,400)
+  assert.match(await (await post({mode:'plan',target:'web'})).text(),/proposal/)
+  assert.equal((await post({plan:'确认',target:'web'})).status,200)
+  assert.deepEqual(calls,[
+    {mode:'plan',target:'web',plan:undefined},
+    {mode:'build',target:'web',plan:'确认'},
+  ])
+  assert.equal((await post({mode:'plan'})).status,429)
+})
+
 test('gateway validates inputs before reserving; response events are ordered and failures are redacted',async t=>{
   const origin = 'https://app.example'
   const server = studioServer({providers:providerRegistry({DEEPSEEK_API_KEY:'private-fixture',MODEL:'test'}),origin,trustProxy:false,timeout:1000,

@@ -1,4 +1,22 @@
-# 扩展指南 · 给 Agent 增加一个工具
+# 扩展指南 · 选择合适的扩展点
+
+## 给输入菜单增加一项能力
+
+输入区「+」从 [composerPlugins.ts](../src/ui/composerPlugins.ts) 读取分组、图标和选项。目标表单、模板、主题只生成**可检查的草稿**；附件进入本地解析器。若要增加一组常用约束，向任一分组追加：
+
+```ts
+{ label:'无障碍', icon:Target, kind:'choices', prefix:'交互要求', options:[
+  {label:'键盘操作',description:'所有控件可按 Tab 聚焦；Enter 操作主要按钮，Esc 关闭弹窗。'}
+]}
+```
+
+无需修改生成 API 或 Agent，也不会自动消耗配额。需要新的交互形式时，给 `ComposerPlugin` 联合类型增加分支并在 [ComposerMenu](../src/ui/ComposerMenu.tsx) 中渲染；同时增加[菜单测试](../scripts/composer-menu.test.mjs)。
+
+## 计划模式与工具权限
+
+[只读计划模块](../server/agent/planning.ts)复用构建引擎的模型、上下文与重连机制，但只给模型 `read_files` 和 `propose_plan`。后续注册的构建插件不会自动获得规划期权限。结果是可编辑的步骤，不是代码版本。确认后另起一次构建，从当前文件和已确认的计划开始；放弃不会启动第二次推理。新增模式应先说明允许的工具、预算与完成条件，不能只改前端标签。
+
+## 给构建 Agent 增加一个工具
 
 从首页「使用帮助 → 扩展能力」或项目「上下文 → 扩展能力」检查当前启用的工具、模型和渲染器。工具名称来自运行中的服务端，而非写死在界面里。两种已启用的工具插件：
 

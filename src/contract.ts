@@ -18,6 +18,16 @@ export interface Project {
   currentId:string
 }
 export interface AppProps {
+  mode:'build'|'plan'
+  target:'web'|'app'
+  setTarget:(target:'web'|'app')=>void
+  setMode:(mode:'build'|'plan')=>void
+  defaultProvider:string
+  proposal?:string
+  reviewing:boolean
+  review:(open:boolean)=>void
+  discardPlan:()=>void
+  approvePlan:(plan:string)=>void
   attachments:Attachment[]
   setAttachments:(items:Attachment[])=>void
   providers:import('../shared').ProviderInfo[]

@@ -22,8 +22,13 @@ function delay(ms:number,signal:AbortSignal) {
   })
 }
 
+interface RunOptions {
+  id:string; resume:boolean; providerId?:string; attachments?:Attachment[]
+  mode?:'build'|'plan'; target?:'web'|'app'; plan?:string
+}
+
 export async function generate(prompt:string, base:Version|null, signal:AbortSignal,
-  notify:(e:AgentEvent)=>void, id:string, resume:boolean, providerId?:string, attachments?:Attachment[]):Promise<AgentResult> {
+  notify:(e:AgentEvent)=>void, {id,resume,...options}:RunOptions):Promise<AgentResult> {
   const identity={'X-Run-Id':id}
   const cancel=()=>{
     void fetch(endpoint,{method:'DELETE',headers:identity,keepalive:true}).catch(()=>{})
@@ -60,14 +65,14 @@ export async function generate(prompt:string, base:Version|null, signal:AbortSig
       window.addEventListener('offline',disconnect)
       let timer=setTimeout(disconnect,30000)
       // Never replay the paid POST, even when its initial response is lost.
-      const options:RequestInit=first ? {
+      const request:RequestInit=first ? {
         method:'POST',headers:{...identity,'content-type':'application/json'},
-        body:JSON.stringify({prompt,files:base?.files??{},state:base?.state,providerId,attachments})
+        body:JSON.stringify({prompt,files:base?.files??{},state:base?.state,...options})
       } : {method:'GET',headers:{...identity,'X-Run-Cursor':String(cursor)},cache:'no-store'}
       const reconnect=!first
       first=false
       try {
-        const response=await fetch(endpoint,{...options,signal:connection})
+        const response=await fetch(endpoint,{...request,signal:connection})
         if(!response.ok || !response.body) {
           const data=await response.json().catch(()=>({}))
           if(response.status>=502 && data?.code!=='unconfigured') throw Error('gateway')

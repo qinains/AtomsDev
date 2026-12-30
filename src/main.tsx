@@ -23,6 +23,10 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   const current = project?.versions.find(v=>v.id===project.currentId) ?? null
   const [draft,setDraft] = useState(project?.pending ?? '')
   const [attachments,setAttachments] = useState<Attachment[]>(project?.pendingAttachments??[])
+  const [mode,setMode]=useState<AppProps['mode']>(project?.runMode??'build')
+  const [target,setTarget]=useState<AppProps['target']>(project?.target??'app')
+  const [reviewing,review]=useState(false)
+  const [defaultProvider,setDefaultProvider]=useState('')
   const [error,setError] = useState(bootError)
   const [defaultModel,setDefaultModel] = useState('DeepSeek')
   const [providers,setProviders] = useState<AppProps['providers']>([])
@@ -43,6 +47,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     fetch('/api/config').then(r=>r.json()).then(data=>{
       const available:AppProps['providers']=data.providers??[]
       setProviders(available)
+      setDefaultProvider(data.defaultProvider??'')
       setSelected(id=>available.some(p=>p.id===id) ? id : data.defaultProvider??'')
       setDefaultModel(data.model)
       setTools(data.tools??[])
@@ -52,6 +57,9 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   function switchTo(next:string) {
     setId(next)
     const row=projects.find(p=>p.id===next)
+    review(false)
+    setTarget(row?.target??'app')
+    setMode(row?.runMode??'build')
     setDraft(row?.pending ?? '')
     setAttachments(row?.pendingAttachments??[])
     setError(null)
@@ -127,8 +135,14 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
 
   function append(row:Entry,version:Version) {
     return save({...row,updatedAt:timestamp(row),pending:undefined,pendingAttachments:undefined,
-      runId:undefined,runProviderId:undefined,
+      runId:undefined,runProviderId:undefined,runMode:undefined,proposal:undefined,
       versions:[...row.versions,version],currentId:version.id},row)
+  }
+
+  function discardPlan() {
+    if(!project?.proposal || busy.current) return
+    review(false)
+    void save({...project,updatedAt:timestamp(project),proposal:undefined,pendingAttachments:undefined},project).catch(failure)
   }
 
   function restore(key:string) {
@@ -147,9 +161,11 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     if(project?.runId && project.pending && !busy.current) void submit(project.pending,true)
   },[id])
 
-  async function submit(value:string,resume=false) {
+  async function submit(value:string,resume=false,approvedPlan?:string) {
     const prompt = value.trim()
     if (busy.current || !prompt) return
+    const intent=approvedPlan?'build':mode
+    if(!resume && project?.proposal && intent==='build' && !approvedPlan) return review(true)
     if (!resume && !navigator.onLine) return setError('已离线，请联网后再发送。')
     if (!resume && project?.runId && project.pending===prompt &&
       JSON.stringify(project.pendingAttachments??[])===JSON.stringify(attachments)) resume=true
@@ -163,12 +179,14 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     if (prompt.length>4000) return setError('请将需求缩短到 4,000 字以内。')
     const controller = new AbortController()
     busy.current = controller
-    const base = project ?? {id:uuid(),name:Array.from(prompt.replace(/\s+/g,' ')).slice(0,24).join(''),
+    const base = project ?? {id:uuid(),target,name:Array.from(prompt.replace(/\s+/g,' ')).slice(0,24).join(''),
       updatedAt:0,versions:[],currentId:''}
     const row:Entry = resume && project ? project :
       {...base,pending:prompt,pendingAttachments:attachments.length?attachments:undefined,
+        runMode:intent,proposal:approvedPlan,
         runId:uuid(),runProviderId:selected||undefined,updatedAt:timestamp(base)}
     const attachmentNames=row.pendingAttachments?.map(a=>a.name)
+    setMode(row.runMode??'build')
     setError(null)
     setRun({prompt,events:[],text:'',attachmentNames})
     setDraft('')
@@ -187,8 +205,19 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
         setRun(prev=>prev && (event.type==='delta'
           ? {...prev,text:prev.text+event.text}
           : {...prev,events:[...prev.events,event]}))
-      },row.runId!,resume,row.runProviderId,row.pendingAttachments)
+      },{id:row.runId!,resume,providerId:row.runProviderId,attachments:row.pendingAttachments,
+        mode:row.runMode==='plan'?'plan':undefined,plan:row.proposal,target:row.target==='web'?'web':undefined})
       controller.signal.throwIfAborted()
+      if(row.runMode==='plan') {
+        if(!result.proposal) throw Error('未获得可用计划，请重新规划。')
+        await save({...row,updatedAt:timestamp(row),proposal:result.proposal,
+          runMode:undefined,runId:undefined,runProviderId:undefined},row)
+        setMode('build')
+        setDraft(prompt)
+        setAttachments(row.pendingAttachments??[])
+        return
+      }
+      if(result.proposal) throw Error('未获得可用应用，请重新构建。')
       await append(row,{id:uuid(),createdAt:Date.now(),prompt,events,attachmentNames,...result})
     } catch(e) {
       setDraft(prompt)
@@ -206,7 +235,10 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   }
 
   return <App {...{projects,project,current,draft,setDraft,attachments,setAttachments,run,error,model,providers,providerId,selectProvider,
+    defaultProvider,mode,setMode,target,setTarget,reviewing,review,discardPlan,
     rename,remove,submit,restore,shares,publish,revoke,shareName,tools}}
+    proposal={run?undefined:project?.proposal}
+    approvePlan={plan=>{review(false);void submit(draft,false,plan)}}
     open={navigate} home={()=>navigate('')} stop={()=>busy.current?.abort()} dismissError={()=>setError(null)} />
 }
 

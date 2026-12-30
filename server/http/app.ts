@@ -36,11 +36,13 @@ async function body(req:IncomingMessage,limit=maxBytes) {
 async function readInput(req:IncomingMessage) {
   const {attachments=[],...payload} = await body(req,2*1024*1024)
   if(Buffer.byteLength(JSON.stringify(payload))>maxBytes || !validAttachments(attachments)) return null
-  const {prompt,files={},state,providerId} = payload
+  const {prompt,files={},state,providerId,mode='build',target='app',plan} = payload
+  if((mode!=='plan' && mode!=='build') || (target!=='web' && target!=='app')) return null
+  if(plan!==undefined && (mode==='plan'||typeof plan!=='string'||!plan.trim()||plan.length>2000)) return null
   if (typeof prompt!=='string' || !prompt.trim() || prompt.length>4000 ||
     !files || typeof files!=='object' || Array.isArray(files)) return null
   checkSize(files)
-  return {prompt:prompt.trim(),files,state,providerId,attachments}
+  return {prompt:prompt.trim(),files,state,providerId,attachments,mode,target,plan}
 }
 
 function client(req:IncomingMessage,config:Config) {

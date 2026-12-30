@@ -1,0 +1,127 @@
+import {after, before, test} from 'node:test'
+import assert from 'node:assert/strict'
+import {chromium} from 'playwright'
+
+const origin=process.env.BASE_URL||'http://127.0.0.1:17843'
+const provider={id:'primary',label:'主模型',model:'test-flash',protocol:'chat',vision:true}
+let browser
+before(async()=>{browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH})})
+after(async()=>{await browser?.close()})
+
+async function setup(t,width=1280) {
+  const page=await browser.newPage({viewport:{width,height:720}})
+  page.setDefaultTimeout(4500)
+  const release=Promise.withResolvers()
+  const errors=[]
+  const calls=[]
+  page.on('pageerror',err=>errors.push(err.message))
+  t.after(async()=>{
+    release.resolve()
+    await page.close()
+    assert.deepEqual(errors,[])
+  })
+  await page.route('**/api/config',route=>route.fulfill({json:{
+    model:provider.model,defaultProvider:provider.id,providers:[provider],tools:[],
+  }}))
+  await page.route('**/api/generate',async route=>{
+    calls.push(route.request().postDataJSON())
+    await release.promise
+    const result={files:{'index.html':'<h1>成功</h1>'},reply:'生成完成',state:{}}
+    await route.fulfill({body:JSON.stringify({type:'done',result})+'\n'})
+  })
+  await page.goto(origin)
+  await page.getByTitle(provider.model).waitFor()
+  const more=page.getByTitle('更多工具')
+  const mode=page.getByTitle('选择模式')
+  const dialog=page.getByRole('dialog')
+  const prompt=page.locator('#idea')
+  return {page,more,mode,dialog,prompt,calls,release}
+}
+
+test('composer plugins append goals, templates and theme constraints without replacing the draft',async t=>{
+  const {more,dialog,prompt,calls}=await setup(t)
+  await prompt.fill('保留已有需求')
+  await more.click()
+  await dialog.getByText('目标',{exact:true}).click()
+  await dialog.getByLabel('应用目标').fill('团队清单')
+  await dialog.getByLabel('验收标准').fill('可以按负责人筛选')
+  await dialog.getByText('加入需求',{exact:true}).click()
+  const goal=await prompt.inputValue()
+  assert.match(goal,/^保留已有需求[\s\S]*目标：团队清单[\s\S]*验收标准：可以按负责人筛选/)
+  await more.click()
+  await dialog.getByText('使用模板创建',{exact:true}).click()
+  await dialog.getByText('任务看板',{exact:true}).click()
+  const template=await prompt.inputValue()
+  assert.ok(template.startsWith(goal))
+  assert.match(template,/任务看板/)
+  await more.click()
+  await dialog.getByText('主题',{exact:true}).click()
+  await dialog.getByText('极简',{exact:true}).click()
+  const styled=await prompt.inputValue()
+  assert.ok(styled.startsWith(template))
+  assert.match(styled,/极简/)
+  assert.equal(calls.length,0)
+  await prompt.fill('字'.repeat(3999))
+  await more.click()
+  await dialog.getByText('主题',{exact:true}).click()
+  await dialog.getByText('复古',{exact:true}).click()
+  await dialog.getByRole('alert').waitFor()
+  assert.equal((await prompt.inputValue()).length,3999)
+})
+
+test('attachments menu opens a real file picker; mode switch preserves input and locks during generation',async t=>{
+  const {page,more,mode,dialog,prompt,calls,release}=await setup(t)
+  const targets=page.getByRole('group',{name:'创建类型'})
+  assert.equal(await targets.getByText('应用',{exact:true}).getAttribute('aria-pressed'),'true')
+  await targets.getByText('Web',{exact:true}).click()
+  assert.equal(await targets.getByText('Web',{exact:true}).getAttribute('aria-pressed'),'true')
+  await prompt.fill('保留内容')
+  await more.click()
+  const chooser=page.waitForEvent('filechooser')
+  await dialog.getByText('附件',{exact:true}).click()
+  await (await chooser).setFiles({name:'test.txt',mimeType:'text/plain',buffer:Buffer.from('参考文本')})
+  await page.locator('.attachment-chip').waitFor()
+  await mode.click()
+  await dialog.getByText('计划',{exact:true}).click()
+  assert.equal(await mode.textContent(),'计划')
+  assert.match(await prompt.getAttribute('placeholder'),/计划/)
+  assert.equal(await prompt.inputValue(),'保留内容')
+  assert.equal(calls.length,0)
+  await mode.click()
+  await dialog.getByText('构建',{exact:true}).click()
+  await page.getByTitle('发送需求').click()
+  await page.getByTitle('停止生成').waitFor()
+  assert.ok(await mode.isDisabled())
+  assert.ok(await more.isDisabled())
+  release.resolve()
+  await page.locator('.checkpoint').waitFor()
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].target,'web')
+  assert.equal(await targets.count(),0)
+  assert.equal(calls[0].attachments[0].text,'参考文本')
+  await more.click()
+  await dialog.getByText('主题',{exact:true}).waitFor()
+})
+
+test('mobile menus anchor to controls within the viewport, close on Escape and restore focus',async t=>{
+  const {page,more,mode,dialog}=await setup(t,320)
+  const model=page.getByRole('button',{name:'选择模型'})
+  for(const trigger of [more,mode,model]) {
+    await trigger.click()
+    await dialog.waitFor()
+    if(trigger===model) {
+      await dialog.getByText('推荐',{exact:true}).waitFor()
+      await dialog.getByText(/可识图/).waitFor()
+      await dialog.getByText(/Chat Completions/).waitFor()
+    }
+    const a=await trigger.boundingBox()
+    const box=await dialog.boundingBox()
+    assert.ok(box.x>=0 && box.x+box.width<=320 && box.y>=0 && box.y+box.height<=720)
+    assert.ok(Math.min(Math.abs(box.y+box.height-a.y), Math.abs(box.y-a.y-a.height))<16)
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth))
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({state:'hidden'})
+    assert.ok(await trigger.evaluate(el=>el===document.activeElement))
+  }
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+})

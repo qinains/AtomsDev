@@ -56,7 +56,7 @@ function Conversation({app,inspect}: {app:AppProps;inspect:()=>void}) {
       const el = e.currentTarget
       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
     }}>
-      {!current && !run && <div className="no-chat"><Mark/>说说你想做的应用，从这里开始构建。</div>}
+      {!current && !run && !app.proposal && <div className="no-chat"><Mark/>{app.mode==='plan'?'描述需求，先拟定一份可修改的计划。':'说说你想做的应用，从这里开始构建。'}</div>}
       {project?.versions.map((v,i)=>
         <section key={v.id} className="turn">
           <UserMessage prompt={v.prompt} attachmentNames={v.attachmentNames}/>
@@ -113,20 +113,23 @@ export function Workspace({app,inspect}:{app:AppProps;inspect:()=>void}) {
   const [device,setDevice]=useState(0)
   const [code,setCode]=useState(false)
   const [full,toggle]=useState(false)
-  const [chat,openChat]=useState(!current)
+  const [chat,openChat]=useState(!current || Boolean(app.proposal))
   const [nonce,reload]=useState(0)
   const [problem,report]=useState<{id:string; text:string} | null>(null)
   const currentError=problem?.id===current?.id ? problem?.text : ''
   useEffect(()=>{
     if(current) openChat(false)
   },[current?.id])
-  useEffect(()=>{ if(run || app.error) openChat(true) },[run?.prompt,app.error])
+  useEffect(()=>{ if(run || app.error || app.proposal) openChat(true) },[run?.prompt,app.error,app.proposal])
   useEffect(()=>{
     const exit=(e:KeyboardEvent)=>{ if(e.key==='Escape') toggle(false) }
     document.addEventListener('keydown',exit)
     return ()=>document.removeEventListener('keydown',exit)
   },[])
   const status=run?.events.findLast(event=>event.type==='status')
+  const planning=app.mode==='plan'
+  const heading=run?(planning?'正在拟定计划':'正在构建应用')
+    :app.proposal?'等待确认计划':planning?'等待拟定计划':code?'等待生成源码':'等待构建'
   return <main className={'workspace'+(chat?' chatting':'')+(full?' expanded':'')}>
     <div className="mobile-tabs">
       <button className={chat?'active':''} onClick={()=>openChat(true)}>对话</button>
@@ -157,13 +160,16 @@ export function Workspace({app,inspect}:{app:AppProps;inspect:()=>void}) {
           <div className="frame" style={{width:devices[device]?.width}}>
             <Preview key={current.id+nonce} projectId={project.id} files={current.files} onError={text=>report({id:current.id,text})} />
           </div>
-          {run && <div className="pending"><LoaderCircle className="spin" size={15}/>正在构建新版本，当前显示上次结果</div>}
+          {run && <div className="pending"><LoaderCircle className="spin" size={15}/>{planning?'正在拟定计划':'正在构建新版本'}，当前显示上次结果</div>}
+          {!run && app.proposal && <div className="pending">等待确认计划，当前显示上次结果</div>}
         </div>
         {code && <Sources files={current.files}/>}
       </> : <div className="empty-stage">
         <div className={run?'building':''}><Mark/></div>
-        <strong>{run?'正在构建应用':code?'等待生成源码':'等待构建'}</strong>
-        <span>{run?(status?.type==='status'?status.text:'正在准备工作环境…'):'在对话中发送需求后，生成结果将在这里显示。'}</span>
+        <strong>{heading}</strong>
+        <span>{run?(status?.type==='status'?status.text:'正在准备工作环境…')
+          :app.proposal?'在对话中查看和编辑计划，确认后即可构建应用。'
+          :planning?'在对话中描述需求，确认计划后即可构建应用。':'在对话中发送需求后，生成结果将在这里显示。'}</span>
       </div>}
     </div>
   </main>

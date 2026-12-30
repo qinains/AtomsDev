@@ -1,0 +1,73 @@
+.tools-trigger { width:35px; height:35px; border:1px solid var(--line); color:#514d45; border-radius:50% }
+.tools-trigger svg { width:19px; height:19px }
+.target-switch { display:flex; background:#f3f2ef; border-radius:10px; padding:3px; flex:none }
+.target-switch button { font-size:12px; font-weight:650; color:#706d67; border-radius:8px; padding:5px 10px; gap:5px; white-space:nowrap }
+.target-switch button[aria-pressed=true] { color:#272421; background:white; box-shadow:0 1px 3px #31261615 }
+.mode-trigger { padding:7px; color:#535049; font-size:13px; font-weight:600; flex:none; white-space:nowrap; border-radius:9px; gap:6px }
+.mode-trigger:hover:enabled,.compose-controls [aria-expanded=true] { background:var(--soft) }
+.compact .compose-controls { gap:4px }
+.compact .model { gap:3px; padding:6px 3px; margin:0 }
+.compact .model span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal; line-height:1.15 }
+.compact .mode-trigger { padding:7px 3px; gap:4px; font-size:12px }
+.compact .mode-trigger svg:first-child,.compact .model svg:first-child,.compact .offline-status span { display:none }
+.compact .tools-trigger { width:32px; height:32px }
+.home .send { width:43px; padding:0; flex-shrink:0 }
+.composer-menu {
+  position:fixed; margin:0; inset:auto; padding:6px; border:1px solid var(--line);
+  width:min(278px,calc(100vw - 16px)); border-radius:16px;
+  box-shadow:0 12px 40px #27190014,0 3px 8px #2719000b; overflow:auto;
+}
+.composer-menu::backdrop { background:transparent; backdrop-filter:none }
+.composer-menu button { text-align:left; font-size:13px; font-weight:550; border-radius:10px }
+.composer-menu button:focus-visible { outline-offset:-2px }
+.composer-menu button:not(.primary):hover:enabled { background:var(--soft) }
+.menu-group+.menu-group { border-top:1px solid var(--line); margin-top:5px; padding-top:5px }
+.menu-group button,.tools-back { width:100%; justify-content:flex-start; padding:11px 10px; gap:10px }
+.menu-group button span { margin-right:auto }
+.menu-group svg { color:#655f57 }
+.tools-back { color:var(--muted); gap:5px; margin-bottom:3px }
+.prompt-option { width:100%; padding:8px 11px; display:grid; grid-template-columns:1fr auto; gap:3px; justify-items:start }
+.prompt-option small { grid-column:1/-1; font-weight:450 }
+.prompt-option i { display:inline-block; width:12px; height:12px; border-radius:50%; margin-left:3px; box-shadow:inset 0 0 0 1px #27231d0d }
+.goal-form { display:grid; padding:0 9px 10px; gap:11px }
+.goal-form label { display:grid; gap:6px; font-size:12px; font-weight:600; color:#554e47 }
+.goal-form :is(textarea,input) { width:100%; padding:8px 10px; resize:vertical; border-radius:9px; border:1px solid var(--line); font-size:13px; font-weight:400 }
+.goal-form textarea:focus { outline:1px solid #ffab7b }
+.mode-option { padding:11px 9px; gap:9px; width:100%; justify-content:flex-start }
+.mode-option small { display:block; font-weight:450; margin-top:2px }
+.option-check { color:var(--orange); margin-left:auto }
+.composer-menu button[aria-pressed=true] { background:#fff6ef }
+.provider-menu { width:min(310px,calc(100vw - 16px)) }
+.provider-picker p { font-size:12px; margin:6px; color:#686158 }
+.provider-option {
+  width:100%; display:grid; grid-template-columns:minmax(0,auto) 1fr 16px;
+  padding:9px 11px; gap:2px 8px; text-align:left; overflow-wrap:anywhere;
+}
+.provider-option .recommended { justify-self:start; white-space:nowrap; font-size:10px; padding:1px 6px; border-radius:5px; color:#a8410f; background:#ffe5d4 }
+.provider-option .provider-model { grid-column:1/3; font-size:12px; color:#56534c }
+.provider-option small { grid-column:1/3; font-size:11px; font-weight:500 }
+.provider-option .option-check { grid-column:3; grid-row:1/3 }
+.provider-guide { border-top:1px solid var(--line); padding:9px 10px 5px; margin-top:6px }
+.provider-guide p { margin:0 0 6px }
+@media (max-width:760px) {
+  .compose-controls { gap:5px }
+  .target-switch button { padding:4px 7px }
+  .target-switch svg,.mode-trigger svg:first-child,.model svg:first-child,.offline-status span { display:none }
+}
+@media (max-width:560px) {
+  .model,.mode-trigger { margin:0; padding:6px 2px; gap:3px; font-size:12px }
+  .tools-trigger { width:30px; height:30px }
+  .compose-controls { gap:4px }
+  .target-switch button { padding:4px 5px; font-size:11px }
+  .home .send { width:34px; height:34px }
+  .goal-form :is(textarea,input) { font-size:16px }
+}
+@media (max-width:410px) {
+  .home .model span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; white-space:normal; line-height:1.15; font-size:11px }
+  .home .compose-controls { gap:3px }
+  .home .mode-trigger { font-size:11px }
+}
+@media (max-width:350px) {
+  .home .model svg { display:none }
+  .compact .usage-button { font-size:0; gap:0; padding:0 4px }
+}

@@ -1,0 +1,14 @@
+.plan-review {
+  display:flex; align-items:center; gap:7px; width:100%; text-align:left;
+  padding:10px 12px; margin-bottom:10px; background:#fff6ee; border-radius:14px;
+  color:#b5400d; font-size:12px; font-weight:600; border:1px solid #ffd1b6;
+}
+.plan-review:hover { background:#ffeddf }
+.plan-review span { min-width:0; flex:1 }
+.plan-review strong { color:var(--ink); font-size:13px }
+.plan-review small { display:block; font-weight:400; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.plan-editor {
+  display:block; width:100%; padding:12px; border:1px solid var(--line); border-radius:12px;
+  font-size:14px; line-height:1.75; min-height:100px; max-height:46dvh; resize:vertical; margin:14px 0 7px;
+}
+.plan-editor:focus { outline:2px solid #ffbc92 }

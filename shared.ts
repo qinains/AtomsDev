@@ -20,6 +20,9 @@ export type AgentEvent =
 
 export interface AgentInput {
   prompt:string
+  mode?:'build'|'plan'
+  target?:'app'|'web'
+  plan?:string
   files:Files
   attachments?:Attachment[]
   // State from previous successful turn. Untrusted; validate before use.
@@ -34,6 +37,7 @@ export interface AgentInput {
 }
 
 export interface AgentResult {
+  proposal?:string
   files:Files
   reply:string
   state:unknown

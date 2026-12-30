@@ -15,9 +15,13 @@
 5. 下载源码，审核后打开 ZIP 根目录的 `index.html`。原始文件同时保存在 `source/`。
 6. 点击 **分享**，确认公开名称后创建 14 天有效的链接。用另一个浏览器打开，可操作快照或复制到独立工作区。回到原项目即可撤销链接。
 
-**切换模型**：点击输入框左下角，选择已配置的模型。支持 OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages。线上示例的三个协议均由 DeepSeek Flash 提供。切换后可以继续修改同一个项目，不改变已启动的任务。
+**先计划，后构建**：在首页选择 Web（展示型网站）或应用（交互优先）。点击输入区右侧「构建 → 计划」，描述需求并发送。Agent 只读检查当前项目，返回分步提案。点「查看计划」修改或放弃；只有点「按计划构建」才会启动第二次任务、写入新版本。默认构建模式仍可直接生成。
 
-**用文档和图片构建**：点击回形针、拖放文件，或直接粘贴截图。例如上传表格和页面草图，输入「用表格里的数据，按草图做一个可筛选的看板」。点击附件核对实际提取的内容再发送。支持 PDF、DOCX、PPTX、XLSX、Markdown、CSV、JSON、文本、代码及 PNG、JPEG、WebP、GIF。详见[解析与隐私边界](docs/attachments.md)。
+**输入插件**：点击左下角「+」选择目标与验收标准、需求模板、附件或设计主题。选择模板和主题只是补充可编辑的需求，不会替换原稿或自动发起推理。见[插件扩展点](docs/plugins.md)。
+
+**切换模型**：点击输入框右侧的模型名称，选择已配置的模型。支持 OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages。线上示例的三个协议均由 DeepSeek Flash 提供。切换后可以继续修改同一个项目，不改变已启动的任务。
+
+**用文档和图片构建**：点击「+ → 附件」、拖放文件，或直接粘贴截图。例如上传表格和页面草图，输入「用表格里的数据，按草图做一个可筛选的看板」。点击附件核对实际提取的内容再发送。支持 PDF、DOCX、PPTX、XLSX、Markdown、CSV、JSON、文本、代码及 PNG、JPEG、WebP、GIF。详见[解析与隐私边界](docs/attachments.md)。
 
 **查看扩展**：首页「使用帮助」和工作区「上下文」均可展开「扩展能力」，查看实际加载的模型、工具和渲染器。通过环境配置启停工具，无需改动 Agent 循环。
 
@@ -57,6 +61,7 @@ npm run browser
 node scripts/timer.mjs
 node scripts/live-reconnect.mjs https://atomsdev.lninl.com
 node scripts/live-attachments.mjs https://atomsdev.lninl.com "DeepSeek Chat"
+node scripts/live-plan.mjs https://atomsdev.lninl.com
 ```
 
 浏览器测试依赖模型遵守指定按钮文字及 DOM 标识，失败时需区分生成偏差和产品回归。可指定 `CHROMIUM_PATH` 使用已有浏览器。
