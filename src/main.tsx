@@ -8,6 +8,7 @@ import {activeLinks,publicName,publishVersion,revokeLink,Viewer} from './share'
 import type { AgentEvent, AppProps, Attachment, Version } from './contract'
 import {attachmentError} from '../shared/attachments'
 import {newGoal,runGoal,toggleConfirmation} from './goal/run'
+import {approvedGoal,goalCommand} from './goal/command'
 
 const uuid = () => crypto.randomUUID()
 const routeId = () => location.hash.slice(1)
@@ -146,14 +147,23 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     void save({...project,updatedAt:timestamp(project),proposal:undefined,pendingAttachments:undefined},project).catch(failure)
   }
 
-  async function discardGoal() {
+  async function discardGoal(action?:'edit'|'original') {
     if(!project?.goalJob?.paused || busy.current) return
+    const text=action==='edit'?project.goalJob.suggestion:project.pending
     try {
       await save({...project,updatedAt:timestamp(project),goalJob:undefined,runId:undefined,
-        runMode:undefined,runProviderId:undefined,pendingAttachments:undefined},project)
-      setMode('build')
+        pending:undefined,runMode:action?'goal':undefined,runProviderId:undefined,pendingAttachments:undefined},project)
+      setDraft(text??'')
+      setMode(action?'goal':'build')
       setError(null)
+      requestAnimationFrame(()=>document.getElementById('idea')?.focus())
     } catch(e) {failure(e)}
+  }
+
+  function resumeGoal() {
+    if(!project?.goalJob?.paused || !project.pending || !navigator.onLine) return
+    const {suggestion}=project.goalJob
+    void submit(suggestion?approvedGoal(project.pending,suggestion):project.pending,true)
   }
 
   function confirmGoal(versionId:string,index:number) {
@@ -183,13 +193,22 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   },[id])
 
   async function submit(value:string,resume=false,approvedPlan?:string) {
-    const prompt = value.trim()
-    if (busy.current || !prompt) return
-    const intent=approvedPlan?'build':mode
+    if (busy.current || !value.trim()) return
+    const command=resume || approvedPlan ? null : goalCommand(value)
+    if(command!==null && project?.proposal) return setError('请先确认构建或放弃计划，再使用目标模式。')
+    if(command==='') {
+      setMode('goal')
+      setDraft('')
+      setError(null)
+      document.getElementById('idea')?.focus()
+      return
+    }
+    const prompt=command??value.trim()
+    const intent=command!==null?'goal':approvedPlan?'build':mode
     if(!resume && project?.goalJob) return setError('请先继续或放弃当前目标。')
     if(!resume && project?.proposal && intent!=='plan' && !approvedPlan) return review(true)
     if (!resume && !navigator.onLine) return setError('已离线，请联网后再发送。')
-    if (!resume && project?.runId && project.pending===prompt &&
+    if (!resume && project?.runId && project.pending===prompt && project.runMode===intent &&
       JSON.stringify(project.pendingAttachments??[])===JSON.stringify(attachments)) resume=true
     if(!resume) {
       const problem=attachmentError(attachments)
@@ -238,12 +257,13 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
       const options={providerId:row.runProviderId,attachments:row.pendingAttachments,
         target:row.target==='app'?undefined:row.target}
       if(row.goalJob) {
-        const job=row.goalJob
+        let job=row.goalJob
         if(job.paused) {
           // A stopped request has no active ID. Only a deliberate resume can
           // start a replacement request, never a reload of the paused page.
           const runId=job.progress.phase==='checking'?undefined:row.runId??uuid()
-          await replace({...row,runId,goalJob:{...job,paused:false}})
+          job={...job,paused:false,suggestion:undefined}
+          await replace({...row,runId,pending:prompt,goalJob:job})
         }
         const result=await runGoal(job,{
           signal:controller.signal,
@@ -257,13 +277,19 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
             })
           },
           async persist(next) {
-            await replace({...row,runId:next.progress.phase==='checking'?undefined:uuid(),
-              goalJob:{...next,events:[...events]}})
+            const paused=Boolean(next.suggestion)
+            await replace({...row,runId:paused || next.progress.phase==='checking'?undefined:uuid(),
+              goalJob:{...next,paused,events:[...events]}})
             reconnect=false
             setRun(prev=>prev && {...prev,text:'',goal:next.progress})
           },
         })
         controller.signal.throwIfAborted()
+        if('pending' in result) {
+          setDraft(prompt)
+          setAttachments(row.pendingAttachments??[])
+          return
+        }
         await append(row,{id:uuid(),createdAt:Date.now(),prompt,events,attachmentNames,...result})
         setMode('build')
         return
@@ -305,7 +331,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     rename,remove,submit,restore,shares,publish,revoke,shareName,tools}}
     proposal={run?undefined:project?.proposal}
     pausedGoal={!run && project?.goalJob?.paused?project.goalJob.progress:undefined}
-    resumeGoal={()=>{if(project?.goalJob?.paused && project.pending) void submit(project.pending,true)}}
+    goalSuggestion={project?.goalJob?.suggestion} resumeGoal={resumeGoal}
     discardGoal={discardGoal} confirmGoal={confirmGoal}
     approvePlan={plan=>{review(false);void submit(draft,false,plan)}}
     open={navigate} home={()=>navigate('')} stop={()=>busy.current?.abort()} dismissError={()=>setError(null)} />

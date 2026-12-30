@@ -12,6 +12,7 @@ export function pluginCommand(draft: string): PluginEntry | null {
   const parsed = /^\/(插件|安装|[a-z][a-z0-9-]{1,23})(?:\s+([\s\S]*))?$/.exec(draft.trim())
   if (!parsed) return null
   const [, command, value = ''] = parsed
+  if (command === 'goal') return null
   if (command === '插件' || command === 'plugin') return value ? { kind: 'author', prompt: value } : { kind: 'browse' }
   if (command === 'plugins' || command === 'help') return { kind: 'browse' }
   if (command === '安装' || command === 'install') return { kind: 'install', url: value }

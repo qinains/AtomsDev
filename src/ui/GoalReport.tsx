@@ -45,15 +45,16 @@ function Finding({label,item}:{label:string;item:GoalFinding}) {
 interface ReportProps {
   goal:GoalProgress
   paused?:boolean
+  proposed?:boolean
   confirm?:(index:number)=>void
 }
 
-export function GoalReport({goal,paused=false,confirm}:ReportProps) {
+export function GoalReport({goal,paused=false,proposed=false,confirm}:ReportProps) {
   const {checks,findings,previous,phase}=goal
   const passed=findings?.filter(item=>item.status==='pass').length??0
   return <section className="goal-progress" aria-label="目标验收">
     <div className="goal-heading" role="status">
-      <Target size={17}/><strong>{paused?'目标已暂停':goalHeading(goal)}</strong>
+      <Target size={17}/><strong>{proposed?'建议验收项':paused?'目标已暂停':goalHeading(goal)}</strong>
       {Boolean(checks.length) && <small>{findings?.length?'自动通过 '+passed+' 项':checks.length+' 项'}</small>}
     </div>
     {phase==='planning' && !checks.length && <p>将需求拆成可检查的操作和需要你确认的项目。</p>}
@@ -85,6 +86,6 @@ export function GoalReport({goal,paused=false,confirm}:ReportProps) {
         </div>}
       </div>
     })}
-    {Boolean(checks.length) && <p>仅检查隔离浏览器中的预览，不代表真机表现。</p>}
+    {Boolean(checks.length) && <p>{proposed?'展开查看拟定步骤。构建后在隔离浏览器中验收。':'仅检查隔离浏览器中的预览，不代表真机表现。'}</p>}
   </section>
 }

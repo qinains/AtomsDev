@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import type {AgentResult, GoalCheck, GoalFinding} from '../../shared.js'
 import {newGoal,runGoal,toggleConfirmation,type GoalDraft,type GoalHooks} from './run.js'
+import {goalCommand,approvedGoal} from './command.js'
 
 const checks:GoalCheck[]=[
   {title:'可以加一',steps:[{action:'click',target:'加一'},{action:'visible',target:'1'}]},
@@ -36,9 +37,48 @@ function fixture(results:AgentResult[],reports:GoalFinding[][]) {
   return {calls,writes,checksRun,hooks,controller}
 }
 
+test('only an explicit goal command overrides the chosen mode and it preserves multi-line requests',()=>{
+  assert.equal(goalCommand(' /goal '),'')
+  assert.equal(goalCommand('/目标  做个计数器\n按一下加一 '),'做个计数器\n按一下加一')
+  assert.equal(goalCommand('/goal Make an app'),'Make an app')
+  for(const text of ['试试 /goal','/goal.json','/goal/page','/goal-extra 参数','/目标管理']) {
+    assert.equal(goalCommand(text),null)
+  }
+  assert.equal(approvedGoal('原意','具体建议'),'原意\n\n已确认的目标：具体建议')
+  assert.equal(approvedGoal('x'.repeat(3999),'完整建议'),'完整建议')
+})
+
+test('a suggested goal checkpoints before billing a build; approval keeps the exact proposed checks',async()=>{
+  const suggestion='做一个计数器，点加一后数值从 0 变成 1。'
+  const f=fixture([{...proposal,goalSuggestion:suggestion}],[])
+  const pending=await runGoal(newGoal(),f.hooks)
+  assert.ok('pending' in pending)
+  assert.equal(f.writes.length,1)
+  assert.equal(f.writes[0].suggestion,suggestion)
+  assert.deepEqual(f.writes[0].progress,{phase:'building',checks,attempt:1})
+  const blocked=await runGoal(f.writes[0],f.hooks)
+  assert.ok('pending' in blocked)
+  assert.deepEqual(f.calls,[[]])
+  assert.deepEqual(f.checksRun,[])
+  const g=fixture([built],[[pass,manual]])
+  const result=await runGoal({progress:f.writes[0].progress},g.hooks)
+  assert.deepEqual(g.calls,[[{checks}]])
+  assert.equal(result.goal.phase,'review')
+})
+
+test('malformed suggestions must not start a build or present an invalid checkpoint',async()=>{
+  for(const goalSuggestion of ['  ','x'.repeat(601),null,42]){
+    const f=fixture([{...proposal,goalSuggestion} as AgentResult],[])
+    await assert.rejects(runGoal(newGoal(),f.hooks),/目标/)
+    assert.equal(f.calls.length,1)
+    assert.deepEqual(f.writes,[])
+  }
+})
+
 test('goal freezes criteria, uses only the candidate as repair input and rechecks every criterion',async()=>{
   const f=fixture([proposal,built,fixed],[[fail,manual],[pass,manual]])
   const result=await runGoal(newGoal(),f.hooks)
+  assert.ok(!('pending' in result))
   assert.deepEqual(f.calls, [[],[{checks}],[{checks,findings:[fail,manual]},built.files]])
   assert.deepEqual(f.checksRun,[checks,checks])
   assert.deepEqual(f.writes.map(d=>d.progress.phase),['building','checking','repairing','checking'])
@@ -55,6 +95,7 @@ test('all automatic checks passing finishes without a repair; failing twice is n
   assert.equal(f.calls.length,2)
   const g=fixture([proposal,built,fixed],[[fail,manual],[fail,manual]])
   const pending=await runGoal(newGoal(),g.hooks)
+  assert.ok(!('pending' in pending))
   assert.equal(pending.goal.phase,'incomplete')
   assert.equal(g.calls.length,3)
   assert.notEqual(pending.reply,fixed.reply)

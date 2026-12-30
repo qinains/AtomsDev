@@ -171,7 +171,9 @@ export async function generate(input: AgentInput, notify: Emit, plugins: AgentPl
         if (!tool) throw new Error('Unknown tool')
         const result = await tool.run(args[i]!, workspace)
         signal.throwIfAborted()
-        if (goalOnly && name === 'propose_goal' && workspace.checks) return { checks: workspace.checks, files: {}, state: null, reply: '' }
+        if (goalOnly && name === 'propose_goal' && workspace.checks) {
+          return { checks: workspace.checks, ...(result && { goalSuggestion: result }), files: {}, state: null, reply: '' }
+        }
         if (input.mode === 'plan' && name === 'propose_plan') return { proposal: result, files: {}, state: null, reply: '' }
         if (!planOnly && workspace.reply) {
           const reply = goal?.reply ?? workspace.reply

@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Braces, Check, ChevronDown, Code2, Copy, Eye, History, Layers3, LoaderCircle, Maximize2,
-  Minimize2, Monitor, Paperclip, RefreshCw, RotateCcw, Smartphone, Tablet, Terminal, X,
+  Minimize2, Monitor, Paperclip, RefreshCw, RotateCcw, Smartphone, Tablet, Target, Terminal, X,
 } from 'lucide-react'
 import type { AgentEvent, AppProps, Files } from '../contract'
 import { Preview } from '../preview'
@@ -51,7 +51,7 @@ function Conversation({app,inspect,chat}: {app:AppProps;inspect:()=>void;chat:bo
   const follow = useRef(true)
   const [limit,setLimit]=useState(turnBatch)
   const anchor=useRef<number|null>(null)
-  const { current, project, run, pausedGoal, restore } = app
+  const { current, project, run, pausedGoal, goalSuggestion, restore } = app
   const versions=project?.versions??[]
   const start=Math.max(0,versions.length-limit)
   function showEarlier() {
@@ -68,9 +68,10 @@ function Conversation({app,inspect,chat}: {app:AppProps;inspect:()=>void;chat:bo
     }
   },[limit])
   useEffect(()=>{
-    follow.current=true
-    if(log.current) log.current.scrollTop=log.current.scrollHeight
-  },[current?.id, run?.prompt, pausedGoal])
+    follow.current=!goalSuggestion
+    if(goalSuggestion) log.current?.querySelector('.goal-intake')?.scrollIntoView({block:'start'})
+    else if(log.current) log.current.scrollTop=log.current.scrollHeight
+  },[current?.id, run?.prompt, pausedGoal,goalSuggestion])
   useEffect(()=>{
     if(log.current && follow.current) log.current.scrollTop=log.current.scrollHeight
   },[run?.events.length,run?.text,run?.goal,chat])
@@ -81,7 +82,7 @@ function Conversation({app,inspect,chat}: {app:AppProps;inspect:()=>void;chat:bo
     }}>
       {!current && !run && !app.proposal && !pausedGoal && <div className="no-chat"><Mark/>{
         app.mode==='plan'?'描述需求，先拟定一份可修改的计划。'
-        :app.mode==='goal'?'描述目标和期望的结果，构建后自动验收。':'说说你想做的应用，从这里开始构建。'}</div>}
+        :app.mode==='goal'?'说说你的目标，AI 会帮你拟定验收标准。':'说说你想做的应用，从这里开始构建。'}</div>}
       {start>0 && <button className="text-button earlier-turns" aria-label="加载更早记录" onClick={showEarlier}>
         <History/>加载更早记录<small>还剩 {start} 条</small>
       </button>}
@@ -107,7 +108,16 @@ function Conversation({app,inspect,chat}: {app:AppProps;inspect:()=>void;chat:bo
         <div className="reply">{run.text}</div>
         {run.goal && <GoalReport goal={run.goal}/>}
       </section>}
-      {pausedGoal && !run && <GoalReport goal={pausedGoal} paused/>}
+      {pausedGoal && !run && (goalSuggestion?<section className="turn goal-intake" aria-label="确认目标">
+        <div className="goal-brief">
+          <h3><Target size={17}/>请确认目标</h3>
+          <dl>
+            <dt>原需求</dt><dd>{app.draft}</dd>
+            <dt>AI 建议</dt><dd>{goalSuggestion}</dd>
+          </dl>
+        </div>
+        <GoalReport goal={pausedGoal} proposed/>
+      </section>:<GoalReport goal={pausedGoal} paused/>)}
     </div>
     <div className="chat-bottom">
       {app.proposal && versions.length>1 && <small className="restore-hint">{pendingPlanHint}</small>}
@@ -166,9 +176,10 @@ export function Workspace({app,inspect}:{app:AppProps;inspect:()=>void}) {
   },[])
   const status=run?.events.findLast(event=>event.type==='status')
   const planning=app.mode==='plan'
-  const heading=run?.goal?goalHeading(run.goal):app.pausedGoal?'目标已暂停':run?(planning?'正在拟定计划':'正在构建应用')
+  const heading=run?.goal?goalHeading(run.goal):app.goalSuggestion?'等待确认目标':app.pausedGoal?'目标已暂停':run?(planning?'正在拟定计划':'正在构建应用')
     :app.proposal?'等待确认计划':planning?'等待拟定计划':code?'等待生成源码':'等待构建'
   const description=run?.goal?'在对话中查看目标进度与验收记录。'
+    :app.goalSuggestion?'请在对话中核对建议和验收标准。'
     :app.pausedGoal?'在对话中继续目标，或放弃后修改需求。'
     :run?(status?.type==='status'?status.text:'正在准备工作环境…')
     :app.proposal?'在对话中查看和编辑计划，确认后即可构建应用。'
@@ -208,7 +219,7 @@ export function Workspace({app,inspect}:{app:AppProps;inspect:()=>void}) {
             {preview}
           </div>
           {run && <div className="pending"><LoaderCircle className="spin" size={15}/>{run.goal || planning?heading:'正在构建新版本'}，当前显示上次结果</div>}
-          {!run && app.pausedGoal && <div className="pending">目标已暂停，当前显示上次结果</div>}
+          {!run && app.pausedGoal && <div className="pending">{heading}，当前显示上次结果</div>}
           {!run && app.proposal && <div className="pending">等待确认计划，当前显示上次结果</div>}
         </div>
       : <div className="empty-stage">

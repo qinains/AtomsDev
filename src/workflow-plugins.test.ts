@@ -33,7 +33,7 @@ test('reject invalid, unrecognized or executable fields, ambiguous templates and
   for (const bad of [null, [], false, {},
     ...[
       { schema: 2 }, { name: ' ' }, { name: 'x'.repeat(31) }, { name: 'a\nb' },
-      { command: '/foo' }, { command: 'X' }, { command: 'plugin' }, { command: 'install' },
+      { command: '/foo' }, { command: 'X' }, { command: 'plugin' }, { command: 'install' }, { command: 'goal' },
       { command: 'x' }, { command: ' aa' }, { command: 'a'.repeat(25) },
       { version: 'latest' }, { version: '1.0' }, { description: 123 }, { mode: 'shell' },
       { script: 'alert(1)' }, { url: 'https://example.net' }, { fields: [null] },
@@ -55,6 +55,8 @@ test('plugin commands reserve explicit slash syntax without intercepting text or
   assert.deepEqual(pluginCommand('/install'), { kind: 'install', url: '' })
   assert.deepEqual(pluginCommand('/my-form 报名'), { kind: 'use', command: 'my-form', value: '报名' })
   assert.deepEqual(pluginCommand('/my-form'), { kind: 'use', command: 'my-form', value: '' })
+  assert.equal(pluginCommand('/goal 做个计数器'), null)
+  assert.deepEqual(pluginCommand('/goal-tracker'), { kind: 'use', command:'goal-tracker', value:'' })
   for (const text of ['输入 /plugin', '普通需求', '/usr/bin', 'https://example.org/', '/插件化开发']) {
     assert.equal(pluginCommand(text), null)
   }

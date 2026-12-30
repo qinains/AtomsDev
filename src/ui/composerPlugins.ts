@@ -18,7 +18,7 @@ export const resumeNotice='手动继续已停止的生成步骤可能再次计�
 export const modeOptions = {
   build:{label:'构建',Icon:Hammer,hint:'根据需求直接生成或修改应用。'},
   plan:{label:'计划',Icon:ClipboardList,hint:'先生成计划，编辑确认后再构建。'},
-  goal:{label:'目标',Icon:Target,hint:'自动拆解、构建和验收，失败时修复一次并复验。'+goalLimit+'。'},
+  goal:{label:'目标',Icon:Target,hint:'一句话说目标，AI 拟定标准、构建并验收。'+goalLimit+'。'},
 }
 export const modeIds=Object.keys(modeOptions) as AppProps['mode'][]
 

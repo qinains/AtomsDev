@@ -4,6 +4,7 @@ import {validChecks,validFindings} from '../../shared/goal.js'
 export interface GoalDraft {
   progress:GoalProgress
   candidate?:AgentResult
+  suggestion?:string
 }
 
 export interface GoalHooks {
@@ -31,7 +32,7 @@ export function toggleConfirmation(goal:GoalProgress,index:number):GoalProgress 
 // The browser, not the model, owns transitions and the immutable test plan.
 // Persist each candidate before exercising it and each run ID before billing.
 export async function runGoal(start:GoalDraft,{signal,request,verify,persist}:GoalHooks):
-  Promise<AgentResult & {goal:GoalProgress}> {
+  Promise<(AgentResult & {goal:GoalProgress}) | {pending:true;goal:GoalProgress}> {
   let draft=start
   const advance=async(next:GoalDraft)=>{
     signal.throwIfAborted()
@@ -40,10 +41,19 @@ export async function runGoal(start:GoalDraft,{signal,request,verify,persist}:Go
     draft=next
   }
   signal.throwIfAborted()
+  if(draft.suggestion!==undefined) return {pending:true,goal:draft.progress}
   if(draft.progress.phase==='planning') {
-    const {checks}=await request()
+    const {checks,goalSuggestion}=await request()
     if(!validChecks(checks)) throw Error('未获得可用的目标验收项。')
-    await advance({progress:{phase:'building',checks,attempt:1}})
+    const progress:GoalProgress={phase:'building',checks,attempt:1}
+    if(goalSuggestion!==undefined) {
+      if(typeof goalSuggestion!=='string' || !goalSuggestion.trim() || goalSuggestion.length>600) {
+        throw Error('目标建议无效，请重试。')
+      }
+      await advance({progress,suggestion:goalSuggestion.trim()})
+      return {pending:true,goal:progress}
+    }
+    await advance({progress})
   }
   const {checks}=draft.progress
   if(!validChecks(checks)) throw Error('目标验收项无效，请重新创建目标。')

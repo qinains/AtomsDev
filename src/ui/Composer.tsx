@@ -5,6 +5,7 @@ import { PlanReview } from '../PlanReview'
 import { ComposerMenu, type MenuAnchor } from './ComposerMenu'
 import { goalLimit, modeOptions, resumeNotice, targetOptions } from './composerPlugins'
 import { useAttachments } from './Attachments'
+import { goalCommand } from '../goal/command'
 import { pluginCommand, type PluginEntry } from '../workflow-plugins'
 import { PluginCenter } from './PluginCenter'
 
@@ -65,21 +66,34 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
   const label=profiles.length>1 ? profiles.find(provider=>provider.id===app.providerId)?.label : model
   const online=useSyncExternalStore(networkStatus,()=>navigator.onLine)
   const attachments=useAttachments(app)
+  if(app.pausedGoal && app.goalSuggestion && !run) return <>
+    <div className="composer compact goal-approval">
+      <small role="status">{online?'尚未开始构建。确认后继续生成并验收。':'尚未开始构建，联网后可确认。'}</small>
+      <div>
+        <button type="button" className="text-button" onClick={()=>app.discardGoal('original')}>保留原需求</button>
+        <button type="button" className="text-button" onClick={()=>app.discardGoal('edit')}>修改建议</button>
+        <button type="button" className="primary" disabled={!online} onClick={app.resumeGoal}>确认并构建</button>
+      </div>
+    </div>
+    <Problem app={app}/>
+  </>
   if(app.pausedGoal && !run) return <>
     <div className="composer compact goal-paused">
       <textarea id="idea" aria-label="暂停的目标" readOnly value={draft} rows={2}/>
       <small>{online?resumeNotice:'已离线，联网后可继续。'}放弃后可编辑原需求。</small>
       <div>
-        <button type="button" className="text-button" onClick={app.discardGoal}>放弃目标</button>
+        <button type="button" className="text-button" onClick={()=>app.discardGoal()}>放弃目标</button>
         <button type="button" className="primary" onClick={app.resumeGoal} disabled={!online}><Play size={14}/>继续目标</button>
       </div>
     </div>
     <Problem app={app}/>
   </>
-  const command=pluginCommand(draft)
+  const shortcut=goalCommand(draft)
+  const command=shortcut===null?pluginCommand(draft):null
+  const showGoal=!run && !command && (goal || shortcut!==null)
   const pluginsAvailable=!app.proposal && !attachments.blocked && !app.attachments.length
   const ready=!run && !attachments.blocked && draft.trim().length>0 && draft.length<=4000 &&
-    (command ? pluginsAvailable && (online || command.kind!=='author') : online)
+    (command ? pluginsAvailable && (online || command.kind!=='author') : online || shortcut==='')
   const send = () => {
     if (!ready) return
     if (command) showPlugins(command)
@@ -92,8 +106,8 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
     <form className={'composer'+(project?' compact':'')} {...attachments.handlers} onSubmit={e=>{e.preventDefault(); send()}}>
       <textarea id="idea" aria-label={project?'修改需求':'应用需求'} rows={3}
         maxLength={4000} value={draft} onChange={e=>setDraft(e.target.value)}
-        placeholder={goal?'描述目标和期望的结果，例如点击保存后能看到新任务…':planning?'描述目标和约束，先生成计划…':current?'描述你想要的修改…':target.hint}
-        aria-describedby={goal && !run?'goal-notice':undefined}
+        placeholder={goal?'一句话描述目标，AI 帮你拟验收标准…':planning?'描述目标和约束，先生成计划…':current?'描述你想要的修改…':target.hint}
+        aria-describedby={showGoal?'goal-notice':undefined}
         onKeyDown={e=>{
           if (e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229) {
             e.preventDefault()
@@ -109,8 +123,13 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
       {command && !run && <small className="plugin-command-hint">{!pluginsAvailable
         ? '请先移除附件或处理待确认计划，再使用插件命令。'
         : command.kind==='author' ? '将使用所选模型创建插件，不发送项目内容。' : '打开插件中心，不会直接生成应用。'}</small>}
-      {goal && !run && <div id="goal-notice" className="goal-notice" role="note">
-        <Target size={15}/><span><strong>{goalLimit}</strong> · 拆解验收项、构建，在隔离浏览器自动验收。失败时修复一次并复验，无法判断的项目标为待确认。{resumeNotice}</span>
+      {showGoal && <div id="goal-notice" className="goal-notice" role="note">
+        <Target size={15}/><div>
+          <span>{shortcut===''?'按 Enter 切换到目标模式，或输入 /goal 做个读书打卡页。':'AI 拟定验收项，必要时请你确认。'}</span>
+          <details><summary>{goalLimit}<ChevronDown size={13}/></summary>
+            构建后在隔离浏览器自动验收，失败时修复一次并复验，无法判断的项目标为待确认。{resumeNotice}
+          </details>
+        </div>
       </div>}
       {!project && !phone && app.target!=='app' &&
         <button type="button" className="stack-caption" title="恢复通用网页" aria-label={'移除'+target.label+'，恢复通用网页'}

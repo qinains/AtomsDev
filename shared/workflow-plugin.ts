@@ -12,7 +12,7 @@ export interface WorkflowPlugin {
 }
 
 const placeholder = /\{\{([a-z][a-z0-9_]{0,23})\}\}/g
-const reserved = new Set(['plugin', 'plugins', 'install', 'help'])
+const reserved = new Set(['plugin', 'plugins', 'install', 'help', 'goal'])
 const invisible = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u202a-\u202e\u2066-\u2069\ufeff]/
 
 function object(raw: unknown, keys: string[]): Record<string, unknown> {

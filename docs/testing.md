@@ -57,6 +57,7 @@ npm run coverage
 
 | 位置 | 主要断言 |
 | --- | --- |
+| [一句话目标](../scripts/goal-intake.test.mjs) | 裸命令零请求，明确需求直接构建，模糊需求刷新仍待确认，确认复用原验收项，修改只回填，保留原需求不覆盖已有版本 |
 | [目标调度](../src/goal/run.test.ts)、[目标网关](../server/http/goal.test.ts)、[目标 Agent](../server/agent/goal.test.ts) | 损坏的检查点、虚假通过、越权写入、修复缺少依据、人工项撤销、重试上限 |
 | [目标全流程](../scripts/goal.test.mjs)、[验收驱动](../scripts/goal-checks.test.mjs)、[报告](../scripts/goal-ui.test.mjs) | 首版点击后错误地变为 2，真实 iframe 验收失败，修复成 1 后复验；再次失败明确标注，限流暂停不循环，检查期间刷新不重新生成 |
 | [服务入口](../server/http/startup.test.ts)、[HTTP](../server/http/app.test.ts) | 临时配置启动服务、流式回环模型、配额与日志、超限上传及连接处理 |
@@ -89,6 +90,8 @@ npm run coverage
 真实附件验收：`node scripts/live-attachments.mjs https://atomsdev.lninl.com "DeepSeek Chat"`。每次运行消耗一次推理任务。随机生成文档标题和一张带六位数字的 JPEG，不将两项答案写进需求和文件名，校验生成页面同时呈现二者。末尾参数可改为其他已启用的识图连接名称。
 
 ## 真实推理与回归策略
+
+目标澄清：`node scripts/live-intake.mjs https://atomsdev.lninl.com`。只发送两个只读规划任务，不构建。对照「做一个习惯打卡应用」和明确计数规则的需求，分别检查是否返回待确认建议，以及验收项格式。它只验证两个样本的判断，不代表所有自然语言分类都正确。与下面的完整构建脚本分开执行，避免触发分钟限额。
 
 目标模式：`node scripts/live-goal.mjs https://atomsdev.lninl.com`。会消耗 2–3 次任务额度。使用随机标题，先检查模型是否提出可执行的点击步骤，再对右侧应用独立操作，确认 0 → 1 → 刷新仍为 1、报告保留、只写入一个版本、刷新没有新 POST。见[实测截图](goal.png)。模型输出有随机性，真实验证不能替代稳定的离线回归。
 

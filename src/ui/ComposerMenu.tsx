@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { AppProps } from '../contract'
-import { composerPlugins, goalLimit, modeIds, modeOptions, targetOptions, webTargets, type ComposerPlugin } from './composerPlugins'
+import { composerPlugins, modeIds, modeOptions, targetOptions, webTargets, type ComposerPlugin } from './composerPlugins'
 
 const protocolNames = {
   chat:'Chat Completions',
@@ -107,12 +107,12 @@ function Plugins({app,close,chooseFile,showPlugins}:Options) {
       })}
       {plugin.kind==='goal' && <form className="goal-form" onSubmit={e=>{
         e.preventDefault()
-        if(goal.trim()&&criteria.trim()) append('目标：'+goal.trim()+'\n验收标准：'+criteria.trim())
+        if(goal.trim()) append('目标：'+goal.trim()+(criteria.trim()?'\n验收标准：'+criteria.trim():''))
       }}>
         <label>应用目标<input required value={goal} placeholder="例如：跟踪团队任务" onChange={e=>describe(e.target.value)}/></label>
-        <label>验收标准<textarea required rows={2} value={criteria} placeholder="例如：按负责人筛选，刷新后仍保留" onChange={e=>specify(e.target.value)}/></label>
-        <small>加入后切换到目标模式，不会自动发送。发送后{goalLimit}。</small>
-        <button className="primary dark" type="submit" disabled={!goal.trim()||!criteria.trim()}>加入需求</button>
+        <label>验收标准（可选）<textarea aria-label="验收标准" rows={2} value={criteria} placeholder="例如：能按负责人筛选" onChange={e=>specify(e.target.value)}/></label>
+        <small>留空时，AI 会帮你拟定验收标准。加入后切换到目标模式，不会自动发送。</small>
+        <button className="primary dark" type="submit" disabled={!goal.trim()}>加入需求</button>
       </form>}
       {plugin.kind==='choices' && plugin.options.map(({label,description,colors})=>
         <button key={label} className="prompt-option" onClick={()=>append(plugin.prefix+'：'+label+'。'+description)}>

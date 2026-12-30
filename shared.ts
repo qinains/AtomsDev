@@ -61,6 +61,7 @@ export interface AgentInput {
 export interface AgentResult {
   plugin?:WorkflowPlugin
   checks?:GoalCheck[]
+  goalSuggestion?:string
   proposal?:string
   files:Files
   reply:string

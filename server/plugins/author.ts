@@ -5,7 +5,7 @@ import type { Definition, Emit, Provider } from '../agent/provider.js'
 
 const instructions = `你是工作流插件设计助手，只生成可供用户审阅的一份声明式插件提案。仅调用一次 propose_plugin，不输出正文，不安装插件。
 插件是可重复使用的应用生成提示词模板，不是代码或程序。按用户意图选择 build（直接构建）、plan（先规划）或 goal（按目标验收）。模板应是独立、清晰、可执行的产品需求，不包含网址、脚本、密钥或改变系统权限的指令。
-command 用英文小写短名，不带斜杠，避开 plugin、plugins、install、help。只为真正需要用户调整的值设置字段，最多四个，key 唯一，每个字段都必须在模板中用 {{key}} 引用，不能有未声明的变量或孤立双括号。无需参数时 fields 为空数组。使用用户的语言描述。`
+command 用英文小写短名，不带斜杠，避开 plugin、plugins、install、help、goal。只为真正需要用户调整的值设置字段，最多四个，key 唯一，每个字段都必须在模板中用 {{key}} 引用，不能有未声明的变量或孤立双括号。无需参数时 fields 为空数组。使用用户的语言描述。`
 
 const object = (properties: Record<string, unknown>) => ({
   type: 'object', additionalProperties: false, required: Object.keys(properties), properties,

@@ -19,7 +19,7 @@ const input: AgentInput = { apiKey: '', baseURL: 'https://fixture.invalid', mode
 const files = { 'index.html': '<button onclick="this.textContent=1">开始</button>' }
 const call = (name: string, args: object) => ({ id: name, type: 'function' as const, function: { name, arguments: JSON.stringify(args) } })
 const batch = (...calls: Completion['calls']): Completion => ({ calls, text: '', tokens: 80 })
-const propose = batch(call('propose_goal', { checks }))
+const propose = batch(call('propose_goal', { checks, suggestion: '' }))
 const save = (path: string, content: string, find?: string) => batch(call('save_project', {
   changes: [{ path, content, find }], reply: '已全部通过', plan: ['验证已通过'], keep: [], note: 'Timer',
 }))
@@ -60,8 +60,44 @@ test('goal discovery inspects prior context and attachments without enabling wri
   assert.equal(messages.filter(m => m.content === 'Tool error: Unknown tool').length, 2)
 })
 
+test('one read-only goal call keeps checks and only surfaces a suggested goal when clarification is needed', async () => {
+  const suggestion = '点击「今日打卡」后，页面显示「今日已打卡」。'
+  for (const [prompt, button, target, text] of [
+    ['计数器从 0 开始，点击加一后刷新仍显示 1', '加一', '1', ''],
+    ['做个打卡应用', '今日打卡', '今日已打卡', suggestion],
+  ]) {
+    const steps = [{ action: 'click', target: button }, { action: 'visible', target }]
+    if (!text) steps.splice(1, 0, { action: 'reload', target: '' })
+    const tasks = [{ title: target, steps }]
+    const f = fixture(batch(call('propose_goal', { checks: tasks, suggestion: text ? '  ' + text + '\n' : '' })))
+    assert.deepEqual(await generate({ ...input, prompt }, f.emit, f), {
+      checks: tasks, files: {}, state: null, reply: '', ...(text && { goalSuggestion: text }),
+    })
+    assert.equal(f.requests.length, 1)
+    const schema = f.requests[0].tools.find(t => t.name === 'propose_goal')!.parameters
+    assert.deepEqual(schema.required, ['suggestion', 'checks'])
+    const { suggestion: field } = schema.properties as Record<string, Record<string, unknown>>
+    assert.equal(field.type, 'string')
+    assert.equal(field.maxLength, 600)
+    assert.ok(!JSON.stringify(f.events).includes(suggestion))
+  }
+})
+
+test('goal suggestions are required, bounded after trimming, and never leak a rejected value', async () => {
+  const accepted = '请'.repeat(600)
+  for (const invalid of [{}, { suggestion: null }, { suggestion: 1 }, { suggestion: accepted + '多' },
+    { suggestion: '', extra: true }]) {
+    const f = fixture(batch(call('propose_goal', { checks, ...invalid })),
+      batch(call('propose_goal', { checks, suggestion: ' ' + accepted + ' ' })))
+    const result = await generate(input, f.emit, f)
+    assert.equal(result.goalSuggestion, accepted)
+    assert.match(f.requests[1].messages.at(-1)!.content, /suggestion/)
+    assert.ok(!JSON.stringify(f.events).includes(accepted))
+  }
+})
+
 test('goal discovery corrects missing tools and malformed checks, with bounded retries', async () => {
-  const invalid = batch(call('propose_goal', { checks: [{ title: '只看风格', steps: [] }] }))
+  const invalid = batch(call('propose_goal', { suggestion: '', checks: [{ title: '只看风格', steps: [] }] }))
   const f = fixture(batch(), invalid, propose)
   assert.deepEqual((await generate(input, f.emit, f)).checks, checks)
   assert.match(f.requests[1].messages.at(-1)!.content, /propose_goal/)
@@ -75,7 +111,7 @@ test('goal discovery rejects copied documents and retries with the same temporar
   const text = 'These notes belong to the current request only.'
   const dataURL = 'data:image/png;base64,abcd'
   const f = fixture(batch(call('propose_goal', {
-    checks: [{ ...checks[0], title: text }],
+    checks: [{ ...checks[0], title: text }], suggestion: '',
   })), propose)
   const result = await generate({ ...input, attachments: [
     { kind: 'text', name: 'notes.txt', text }, { kind: 'image', name: 'sample.png', dataURL },
@@ -86,6 +122,21 @@ test('goal discovery rejects copied documents and retries with the same temporar
     assert.ok(messages.some(m => m.role === 'user' && m.content.includes(text) && m.images?.[0] === dataURL))
   }
   assert.doesNotMatch(JSON.stringify([result, f.events]), /These notes|data:image/)
+})
+
+test('goal suggestion retries copied attachment content, file names and image data without publishing them', async () => {
+  const text = 'private "quoted" notes\nonly for this request'
+  const name = 'private-notes.txt'
+  const dataURL = 'data:image/png;base64,abcd'
+  for (const copied of [text, text.slice(4, 33).replace('\n', ' '), name, dataURL]) {
+    const f = fixture(batch(call('propose_goal', { checks, suggestion: '点击查看 ' + copied })), propose)
+    const result = await generate({ ...input, attachments: [
+      { kind: 'text', name, text }, { kind: 'image', name: 'sample.png', dataURL },
+    ] }, f.emit, f)
+    assert.deepEqual(result, { checks, files: {}, reply: '', state: null })
+    assert.equal(f.requests.length, 2)
+    assert.doesNotMatch(JSON.stringify(f.events), /private|data:image/)
+  }
 })
 
 test('every target builds against fixed checks; the model cannot report a successful acceptance test', async () => {

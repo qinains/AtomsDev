@@ -45,10 +45,14 @@
 .mode-lock { display:block; padding:8px 10px 6px; border-top:1px solid var(--line); margin-top:5px }
 .goal-notice { display:flex; align-items:flex-start; gap:7px; color:#6f594a; font-size:12px; line-height:1.55; margin:0 2px 12px }
 .goal-notice svg { color:var(--orange); margin-top:2px }
-.goal-notice strong { color:#9c441b }
-.goal-paused>div { display:flex; justify-content:space-between; margin-top:10px }
-.goal-paused .primary { height:34px; font-size:13px }
-.chat-bottom:has(.goal-notice,.goal-paused) { max-height:58dvh; overflow:auto; scrollbar-width:thin }
+.goal-notice>div { display:flex; flex-wrap:wrap; gap:3px 8px }
+.goal-notice summary { display:flex; align-items:center; gap:2px; color:#9c441b; font-weight:600; cursor:pointer; width:fit-content }
+.goal-notice summary::-webkit-details-marker { display:none }
+.goal-notice details[open] svg { transform:rotate(180deg) }
+.goal-paused>div,.goal-approval>div { display:flex; justify-content:space-between; gap:4px; margin-top:10px; flex-wrap:wrap }
+.goal-paused .primary,.goal-approval .primary { height:34px; font-size:13px; padding:0 10px }
+.goal-approval .text-button { padding:7px 4px; font-size:12px }
+.chat-bottom:has(.goal-notice,.goal-paused,.goal-approval) { max-height:58dvh; overflow:auto; scrollbar-width:thin }
 .mode-option { padding:11px 9px; gap:9px; width:100%; justify-content:flex-start }
 .mode-option small { display:block; font-weight:450; margin-top:2px }
 .option-check { color:var(--orange); margin-left:auto }

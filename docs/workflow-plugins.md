@@ -40,7 +40,7 @@
 | 字段 | 规则 |
 | --- | --- |
 | schema / version | 协议固定为数字 1；插件版本为三段数字，每段 1–5 位 |
-| command | 不含斜杠。2–24 位，以小写英文字母开头，仅限小写字母、数字、短横线。保留 plugin、plugins、install、help |
+| command | 不含斜杠。2–24 位，以小写英文字母开头，仅限小写字母、数字、短横线。保留 plugin、plugins、install、help、goal |
 | name / description | 非空，分别最多 30 / 120 字符 |
 | mode | build 直接构建；plan 先规划；goal 带验收与一次修复机会 |
 | template | 非空，最多 2,000 字符。只接受已声明的 `{{key}}`，允许重复引用，不支持表达式或嵌套替换 |

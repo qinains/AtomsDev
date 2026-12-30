@@ -24,8 +24,9 @@ export interface AppProps {
   setTarget:(target:Target)=>void
   setMode:(mode:Mode)=>void
   pausedGoal?:GoalProgress
+  goalSuggestion?:string
   resumeGoal:()=>void
-  discardGoal:()=>void
+  discardGoal:(action?:'edit'|'original')=>void
   confirmGoal:(versionId:string,index:number)=>void
   defaultProvider:string
   proposal?:string
