@@ -20,9 +20,12 @@
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",
     "acorn": "^8.19.2",
+    "fflate": "^0.8.4",
+    "image-size": "^2.4.0",
     "jszip": "^3.10.2",
     "lucide-react": "^1.97.0",
     "parse5": "^8.1.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

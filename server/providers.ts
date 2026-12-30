@@ -2,13 +2,13 @@ import {readFileSync} from 'node:fs'
 import type {AgentInput,ProviderInfo} from '../shared.js'
 
 type Env=Record<string,string|undefined>
-type Connection=Pick<AgentInput,'protocol'|'baseURL'|'model'|'apiKey'|'headers'|'tokenField'>
+type Connection=Pick<AgentInput,'protocol'|'baseURL'|'model'|'apiKey'|'headers'|'tokenField'> & {vision:boolean}
 const endpoints={
   chat:'https://api.openai.com/v1',
   responses:'https://api.openai.com/v1',
   anthropic:'https://api.anthropic.com/v1',
 }
-const fields=['id','protocol','model','label','apiKeyEnv','baseURL','headers','tokenField']
+const fields=['id','protocol','model','label','apiKeyEnv','baseURL','headers','tokenField','vision']
 const reserved=/^(?:authorization|x-api-key|anthropic-version|anthropic-dangerous-direct-browser-access|host|cookie|origin|referer|forwarded|x-real-ip|via|accept|accept-encoding|content-.+|connection|expect|keep-alive|te|trailer|transfer-encoding|upgrade|proxy-.+|x-forwarded-.+|sec-.+)$/i
 const record=(v:unknown):v is Record<string,unknown>=>!!v && typeof v==='object' && !Array.isArray(v)
 const validText=(v:unknown):v is string=>typeof v==='string' && v.length>0 && v.length<=160 &&
@@ -53,9 +53,11 @@ function profiles(env:Env) {
   if(env.AI_PROVIDERS_FILE && env.AI_PROVIDERS) invalid('use AI_PROVIDERS_FILE or AI_PROVIDERS, not both')
   if(!env.AI_PROVIDERS_FILE && !env.AI_PROVIDERS) {
     if(!env.DEEPSEEK_API_KEY) return []
+    const model=env.MODEL||'deepseek-flash'
+    const baseURL=env.MODEL_BASE_URL||'https://api.deepseek.com'
     return [{id:'deepseek',protocol:'chat',apiKeyEnv:'DEEPSEEK_API_KEY',
-      label:env.MODEL_BASE_URL ? undefined : 'DeepSeek',
-      model:env.MODEL||'deepseek-flash',baseURL:env.MODEL_BASE_URL||'https://api.deepseek.com'}]
+      label:env.MODEL_BASE_URL ? undefined : 'DeepSeek',model,baseURL,
+      vision:model==='deepseek-flash' && /^https:\/\/api\.deepseek\.com(\/v1)?\/?$/.test(baseURL)}]
   }
   let parsed:unknown
   try {
@@ -71,7 +73,8 @@ export function providerRegistry(env:Env) {
   for(const [i,p] of profiles(env).entries()) {
     const path='profiles['+i+']'
     if(!record(p) || Object.keys(p).some(key=>!fields.includes(key))) invalid(path)
-    const {id,model,protocol,tokenField}=p
+    const {id,model,protocol,tokenField,vision=false}=p
+    if(typeof vision!=='boolean') invalid(path+'.vision')
     if(typeof id!=='string'||!/^[a-zA-Z0-9][\w.-]{0,63}$/.test(id)||connections.has(id)) invalid(path+'.id')
     if(protocol!=='chat' && protocol!=='responses' && protocol!=='anthropic') invalid(path+'.protocol')
     if(!validText(model)) invalid(path+'.model')
@@ -81,8 +84,8 @@ export function providerRegistry(env:Env) {
       (tokenField!=='max_tokens' && tokenField!=='max_completion_tokens'))) invalid(path+'.tokenField')
     const baseURL=endpoint(p.baseURL===undefined ? endpoints[protocol] : p.baseURL,path+'.baseURL')
     const apiKey=fromEnv(p.apiKeyEnv,env,path+'.apiKeyEnv')
-    connections.set(id,{model,protocol,baseURL,apiKey,tokenField,headers:headers(p.headers,env,path+'.headers')})
-    providers.push({id,label,model,protocol})
+    connections.set(id,{model,protocol,baseURL,apiKey,tokenField,vision,headers:headers(p.headers,env,path+'.headers')})
+    providers.push({id,label,model,protocol,...(vision && {vision})})
   }
   const defaultProvider=env.AI_DEFAULT_PROVIDER || providers[0]?.id
   if(defaultProvider && !connections.has(defaultProvider)) invalid('AI_DEFAULT_PROVIDER')

@@ -1,10 +1,14 @@
 export type Files = Record<string, string>
+export type Attachment =
+  | {kind:'text';name:string;text:string;truncated?:boolean}
+  | {kind:'image';name:string;dataURL:string}
 export interface ToolInfo {name:string; label:string; plugin:boolean}
 export interface ProviderInfo {
   id:string
   label:string
   model:string
   protocol:'chat'|'responses'|'anthropic'
+  vision?:boolean
 }
 export type AgentEvent =
   | {type:'status'; text:string}
@@ -17,6 +21,7 @@ export type AgentEvent =
 export interface AgentInput {
   prompt:string
   files:Files
+  attachments?:Attachment[]
   // State from previous successful turn. Untrusted; validate before use.
   state?: unknown
   apiKey:string

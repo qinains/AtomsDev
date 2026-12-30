@@ -33,8 +33,8 @@ function Intro({app, show}: {app: AppProps; show: Show}) {
   const recent = hasProjects && tab === 'recent'
   return <main className="landing">
     <section className="intro" aria-labelledby="home-heading">
-      <Sculpture/>
       <div className="pitch">
+        <Sculpture/>
         <h1 id="home-heading">把想法变成应用<span>。</span></h1>
         <p>描述你的想法，AI 将自主规划、编写代码并实时预览。</p>
       </div>
@@ -206,6 +206,7 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
     <div className="help">
       <h3><MessageSquareText/>用一句话开始</h3>
       <p>输入你想要的功能、页面和风格，或点击灵感示例填入需求。按 Enter 开始构建，Shift + Enter 换行。</p>
+      <p>点击回形针、拖放文件或粘贴图片可添加参考资料。最多 4 份，含 2 张图片，每份原文件不超过 10 MiB。单份文档最多保留 12,000 字符，合计不超过 24,000 字符。发送前点击附件核对内容。</p>
       <h3><Layers3/>预览并持续修改</h3>
       <p>在右侧操作生成的应用，通过对话继续调整。每次成功构建会保存一个版本，可随时恢复、下载源码。</p>
       <h3><FolderOpen/>项目保存在本机</h3>

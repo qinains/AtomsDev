@@ -30,6 +30,13 @@ function conversation(history: Message[], replay: Replay) {
         ...(row.content.startsWith('Tool error:') && { is_error: true }) })
       continue
     }
+    if (row.role === 'user' && row.images) {
+      for (const url of row.images) {
+        const parts = /^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(url)
+        if (!parts) throw new AgentError('malformed')
+        content.push({ type: 'image', source: { type: 'base64', media_type: parts[1], data: parts[2] } })
+      }
+    }
     const calls = row.role === 'assistant' ? row.tool_calls : undefined
     const saved = calls?.length ? replay.get(calls[0].id) : undefined
     if (saved && saved.signature === JSON.stringify([row.content, calls])) {

@@ -38,6 +38,19 @@ function sse(...rows: { type: string; [key: string]: unknown }[]) {
   }))
 }
 
+test('Messages projects user data URLs to ordered native base64 image sources before the text', async t => {
+  const images = ['data:image/png;base64,QQ==', 'data:image/jpeg;base64,Qg==']
+  fake(t, async (_, init) => {
+    assert.deepEqual(JSON.parse(String(init?.body)).messages, [{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QQ==' } },
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'Qg==' } },
+      { type: 'text', text: 'Use these' },
+    ] }])
+    return sse(start, finish('end_turn'), stop)
+  })
+  await provider.complete({ ...request, messages: [{ role: 'user', content: 'Use these', images }] })
+})
+
 test('Messages request uses top-level system, native schema and one user message for all tool results', async t => {
   const messages: Message[] = [
     { role: 'system', content: 'System' }, { role: 'user', content: 'Build' },

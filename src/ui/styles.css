@@ -64,7 +64,7 @@ small { font-size:12px; color:var(--muted) }
 .home .nav-actions .icon svg { width:20px; height:20px }
 .landing { width:min(996px,86%); margin:0 auto; padding:clamp(0px,3.8vh,64px) 0 64px }
 .intro { position:relative }
-.sculpture { width:40%; height:auto; position:absolute; bottom:161px; right:1.5%; pointer-events:none; user-select:none }
+.sculpture { width:40%; height:auto; position:absolute; bottom:-19px; right:1.5%; pointer-events:none; user-select:none }
 .pitch { height:203px; display:flex; flex-direction:column; gap:13px; justify-content:center; padding:0 0 4px 4px; position:relative }
 .pitch h1 { font-size:clamp(38px,4.3vw,54px); font-weight:750; line-height:1.25; letter-spacing:-.05em }
 .pitch h1 span { color:var(--orange) }
@@ -95,6 +95,37 @@ small { font-size:12px; color:var(--muted) }
 .composer textarea::placeholder { color:#93918d }
 .compose-controls,.model { display:flex; align-items:center; min-width:0 }
 .compose-controls { gap:14px }
+.attach { margin-left:-6px; color:#59564f }
+.attach + .model { margin-left:-4px }
+.drop-layer {
+  position:absolute; inset:5px; z-index:1; border-radius:inherit;
+  background:#fff6eff2; border:1px dashed var(--orange); color:#b74511;
+  display:flex; align-items:center; justify-content:center; gap:9px; pointer-events:none;
+}
+.attachment-tray {
+  display:flex; align-items:center; overflow-x:auto; min-width:0;
+  padding:3px 0; gap:6px; scrollbar-width:thin;
+}
+.attachment-chip {
+  max-width:min(235px,96%); display:flex; flex-shrink:0; align-items:center;
+  background:var(--paper); border:1px solid var(--line); border-radius:10px;
+}
+.attachment-chip:focus-within { border-color:#ffa876 }
+.attachment-view { min-width:0; padding:6px 5px 6px 9px; gap:6px; border-radius:9px; font-size:12px; font-weight:550; min-height:36px }
+.attachment-view:hover { color:var(--orange) }
+.attachment-view img { object-fit:cover; flex-shrink:0; width:24px; height:24px; border-radius:5px }
+.attachment-view svg { color:var(--orange) }
+.attachment-view span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.attachment-view small { font-size:11px; color:#b04416; white-space:nowrap }
+.attachment-chip .icon,.attachment-error .icon { width:26px; height:26px; margin-right:3px }
+.attachment-chip .icon svg,.attachment-error .icon svg { width:14px; height:14px }
+.attachment-notice { color:var(--muted); font-size:12px; margin:4px 0 7px }
+.attachment-error,.attachment-status { display:flex; gap:6px; align-items:center; color:#a4350c; font-size:12px; overflow-wrap:anywhere; margin:4px 0 }
+.attachment-error span { margin-right:auto }
+.attachment-status { color:var(--muted) }
+.attachment-name { display:block; font-size:13px; overflow-wrap:anywhere }
+.attachment-image { width:100%; display:block; margin-top:12px; max-height:58dvh; object-fit:contain; border-radius:10px; background:var(--paper) }
+.attachment-text { max-height:48dvh; overflow:auto; overflow-wrap:anywhere; white-space:pre-wrap; font:13px/1.7 ui-monospace,Menlo,monospace; padding:12px; background:var(--paper); border-radius:10px }
 .model { gap:7px; color:#6b6964; font-weight:600; font-size:13px; padding:7px; margin-left:-7px; border-radius:9px }
 .model:hover:enabled { color:var(--ink); background:var(--soft) }
 .model:disabled { opacity:.78 }
@@ -230,6 +261,8 @@ dialog::backdrop { background:#25201944; backdrop-filter:blur(4px) }
 .turn { overflow-wrap:anywhere; font-size:14px; line-height:1.75 }
 .turn+.turn { margin-top:26px }
 .bubble { margin-left:auto; background:#ebeae6; white-space:pre-wrap; width:fit-content; padding:11px 15px; border-radius:17px 17px 3px; max-width:90% }
+.sent-file { margin-top:5px; font-size:12px; color:#635e56; display:flex; align-items:center; gap:5px }
+.sent-file span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .assistant { display:flex; align-items:center; gap:6px; margin:22px 0 11px; font-weight:800; letter-spacing:-.3px }
 .assistant .atom-mark { width:21px; height:21px }
 .assistant .spin { color:var(--orange) }
@@ -316,7 +349,7 @@ dialog::backdrop { background:#25201944; backdrop-filter:blur(4px) }
 @media (max-width:1000px) {
   .landing { width:90% }
   .pitch { height:177px }
-  .sculpture { bottom:167px; right:-1% }
+  .sculpture { bottom:-13px; right:-1% }
   .pitch p { font-size:14px }
   .legend span { font-size:14px }
   .legend small { display:none }
@@ -339,7 +372,7 @@ dialog::backdrop { background:#25201944; backdrop-filter:blur(4px) }
   .pitch { height:159px }
   .pitch h1 { font-size:35px }
   .pitch p { max-width:62%; font-size:14px; text-wrap:balance }
-  .sculpture { width:40%; bottom:186px }
+  .sculpture { width:40%; bottom:3px }
   .shelf { margin-top:35px }
   .shelf-heading { margin-bottom:12px }
   .shelf-heading button:not(.shelf-action) { font-size:17px }
@@ -372,7 +405,7 @@ dialog::backdrop { background:#25201944; backdrop-filter:blur(4px) }
   .pitch { height:148px; gap:10px; justify-content:flex-start; padding-top:22px; padding-left:0 }
   .pitch h1 { font-size:clamp(24px,6.6vw,34px); letter-spacing:-.06em }
   .pitch p { max-width:56%; text-wrap:pretty; font-size:13px }
-  .sculpture { width:48%; bottom:205px; right:-4% }
+  .sculpture { width:48%; bottom:30px; right:-4% }
   .cards { grid-template-columns:1fr; gap:23px }
   .legend small { display:block }
   .search-trigger { font-size:12px; padding:7px }
@@ -393,6 +426,9 @@ dialog::backdrop { background:#25201944; backdrop-filter:blur(4px) }
   .nav-actions { gap:0 }
   .send { padding:0 10px; gap:4px }
   .model { font-size:11px; gap:4px; padding-right:2px }
+  .home .model svg:first-child { display:none }
+  .offline-status { font-size:11px }
+  .attachment-notice { font-size:11px }
   .project-title svg { display:none }
 }
 @media (prefers-reduced-motion:reduce) {

@@ -8,7 +8,8 @@ export type ToolCall = {
   function: { name: string; arguments: string }
 }
 export type Message =
-  | { role: 'user' | 'system'; content: string }
+  | { role: 'system'; content: string }
+  | { role: 'user'; content: string; images?: string[] }
   | { role: 'assistant'; content: string; tool_calls?: ToolCall[] }
   | { role: 'tool'; content: string; tool_call_id: string }
 export interface Definition {
@@ -115,7 +116,12 @@ export function chatProvider({ baseURL, apiKey, model, headers, tokenField }: Pi
     async complete({ messages, tools, maxTokens, emit, signal }) {
       const body = await requestStream(baseURL.replace(/\/+$/, '') + '/chat/completions',
         { Authorization: 'Bearer ' + apiKey }, {
-          model, messages, [field]: maxTokens, stream: true,
+          model, [field]: maxTokens, stream: true,
+          messages: messages.map(row => row.role === 'user' && row.images?.length
+            ? { role: row.role, content: [
+              { type: 'text', text: row.content },
+              ...row.images.map(url => ({ type: 'image_url', image_url: { url } })),
+            ] } : row),
           stream_options: { include_usage: true },
           ...(model.startsWith('deepseek-') && { thinking: { type: 'disabled' } }),
           tools: tools.map(def => ({ type: 'function', function: def })),

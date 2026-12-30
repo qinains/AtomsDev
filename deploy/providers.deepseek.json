@@ -3,6 +3,7 @@
     "id": "deepseek",
     "label": "DeepSeek Chat",
     "protocol": "chat",
+    "vision": true,
     "model": "deepseek-flash",
     "baseURL": "https://api.deepseek.com",
     "apiKeyEnv": "DEEPSEEK_API_KEY"
@@ -11,6 +12,7 @@
     "id": "deepseek-responses",
     "label": "DeepSeek Responses",
     "protocol": "responses",
+    "vision": true,
     "model": "deepseek-flash",
     "baseURL": "https://api.deepseek.com",
     "apiKeyEnv": "DEEPSEEK_API_KEY"
@@ -19,6 +21,7 @@
     "id": "deepseek-messages",
     "label": "DeepSeek Messages",
     "protocol": "anthropic",
+    "vision": true,
     "model": "deepseek-flash",
     "baseURL": "https://api.deepseek.com/anthropic/v1",
     "apiKeyEnv": "DEEPSEEK_API_KEY",

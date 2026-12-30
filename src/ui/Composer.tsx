@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowUp, ArrowUpRight, BrainCircuit, Check, ChevronDown, Layers3, RotateCcw, Square, WifiOff, X } from 'lucide-react'
 import type { AppProps } from '../contract'
 import { Overlay } from './Overlay'
+import { useAttachments } from './Attachments'
 
 export function when(timestamp: number) {
   return new Date(timestamp).toLocaleString('zh-CN', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})
@@ -36,11 +37,11 @@ function useTabDraft({project,draft,setDraft,run}:AppProps) {
   },[key,draft,setDraft,Boolean(run)])
 }
 
-function Problem({app,online,retry}: {app: AppProps; online:boolean; retry:()=>void}) {
+function Problem({app,ready,retry}: {app: AppProps; ready:boolean; retry:()=>void}) {
   if (!app.error) return null
   return <div className="problem" role="alert">
     <span>{app.error}</span>
-    {app.project && !app.run && app.draft.trim() && <button className="text-button" disabled={!online} onClick={retry}><RotateCcw size={14}/>重试</button>}
+    {app.project && !app.run && app.draft.trim() && <button className="text-button" disabled={!ready} onClick={retry}><RotateCcw size={14}/>重试</button>}
     <button className="icon" title="关闭提示" onClick={app.dismissError}><X/></button>
   </div>
 }
@@ -51,17 +52,17 @@ const protocolNames = {
   anthropic:'Anthropic Messages',
 }
 
-function ModelPicker({app,close}:{app:AppProps;close:()=>void}) {
+function ModelPicker({app,hasImages,close}:{app:AppProps;hasImages:boolean;close:()=>void}) {
   return <Overlay title="选择模型" close={close}>
     <div className="provider-picker">
-      <p>从服务器已配置的模型中选择。切换仅影响后续生成，不会改写已有版本。</p>
+      <p>{hasImages?'当前附有图片，仅可切换至支持识图的模型。':'从服务器已配置的模型中选择。切换仅影响后续生成，不会改写已有版本。'}</p>
       {app.providers.map(provider=>{
         const selected=app.providerId===provider.id
         return <button key={provider.id} aria-pressed={selected} className="provider-option"
-          disabled={Boolean(app.run)} onClick={()=>{app.selectProvider(provider.id);close()}}>
+          disabled={Boolean(app.run)||(hasImages&&!provider.vision)} onClick={()=>{app.selectProvider(provider.id);close()}}>
           <strong>{provider.label}</strong>
           <span>{provider.model}</span>
-          <small>{protocolNames[provider.protocol]}</small>
+          <small>{protocolNames[provider.protocol]}{provider.vision?' · 可识图':''}</small>
           <span className="selection-mark">{selected && <Check size={14} strokeWidth={2.5}/>}</span>
         </button>
       })}
@@ -81,13 +82,14 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
   const profiles=app.providers.filter(provider=>provider.model===model)
   const label=profiles.length>1 ? profiles.find(provider=>provider.id===app.providerId)?.label : model
   const online=useSyncExternalStore(networkStatus,()=>navigator.onLine)
-  const ready=online && !run && draft.trim().length>0 && draft.length<=4000
+  const attachments=useAttachments(app)
+  const ready=online && !run && !attachments.blocked && draft.trim().length>0 && draft.length<=4000
   const send = () => {
     if (ready) submit(draft.trim())
   }
   const last = (run?.events || current?.events)?.findLast(e=>e.type==='usage')
   return <>
-    <form className={'composer'+(project?' compact':'')} onSubmit={e=>{e.preventDefault(); send()}}>
+    <form className={'composer'+(project?' compact':'')} {...attachments.handlers} onSubmit={e=>{e.preventDefault(); send()}}>
       <textarea id="idea" aria-label={project?'修改需求':'应用需求'} rows={3}
         maxLength={4000} value={draft} onChange={e=>setDraft(e.target.value)}
         placeholder={project?(current?'描述你想要的修改…':'描述你想要的应用…'):'描述你想构建的应用、功能和风格…'}
@@ -97,7 +99,9 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
             send()
           }
         }}/>
+      {attachments.tray}
       <div className="compose-controls">
+        {attachments.button}
         {online ? <button className="model" title={model} type="button" aria-label="选择模型"
           aria-description={label} aria-haspopup="dialog" aria-expanded={choosing} disabled={Boolean(run) || !app.providers.length}
           onClick={()=>choose(true)}>
@@ -114,7 +118,8 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
           </button>}
       </div>
     </form>
-    <Problem app={app} online={online} retry={send}/>
-    {choosing && <ModelPicker app={app} close={()=>choose(false)}/>}
+    <Problem app={app} ready={ready} retry={send}/>
+    {attachments.dialog}
+    {choosing && <ModelPicker app={app} hasImages={attachments.hasImages} close={()=>choose(false)}/>}
   </>
 }

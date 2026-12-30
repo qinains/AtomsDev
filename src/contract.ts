@@ -1,7 +1,8 @@
-import type { AgentEvent, Files } from '../shared'
-export type {AgentEvent, Files}
+import type { AgentEvent, Attachment, Files } from '../shared'
+export type {AgentEvent, Attachment, Files}
 export interface Version {
   id:string
+  attachmentNames?:string[]
   createdAt:number
   prompt:string
   reply:string
@@ -17,6 +18,8 @@ export interface Project {
   currentId:string
 }
 export interface AppProps {
+  attachments:Attachment[]
+  setAttachments:(items:Attachment[])=>void
   providers:import('../shared').ProviderInfo[]
   providerId:string
   selectProvider:(id:string)=>void
@@ -30,7 +33,7 @@ export interface AppProps {
   current: Version | null
   draft: string
   setDraft: (value:string)=>void
-  run: {prompt:string; events:AgentEvent[]; text:string} | null // streamed delta merged into text, not included in events
+  run: {prompt:string; events:AgentEvent[]; text:string; attachmentNames?:string[]} | null // streamed delta merged into text, not included in events
   error:string | null
   model:string
   home:()=>void

@@ -27,6 +27,7 @@ npm run verify
 | [Chat](../server/agent/provider.test.ts)、[Responses](../server/agent/responses.test.ts)、[Messages](../server/agent/anthropic.test.ts) | SSE 分片、UTF-8、并行调用、缓存字段、完整工具批次回放、响应损坏与断流 |
 | [服务端模型配置](../server/http/providers.test.ts) 与 [真实回环上游](../server/http/provider-wire.test.ts) | ID 白名单、默认值、敏感字段隔离、错误配置、User-Agent 和环境变量头、三协议完整生成、共享配额 |
 | [模型切换](../scripts/providers.test.mjs) | 选择持久化、不同协议复用同型号、双标签页接回原模型、失效选项回退与移动端交互 |
+| [文档](../scripts/documents.test.mjs)、[附件交互](../scripts/attachments.test.mjs) 和 [服务端校验](../server/http/attachments.test.ts) | PDF 同源 Worker、Office 正文、拖放与粘贴、截断和预览、图片格式与尺寸、模型识图能力、失败移除、重连接回、完成后清理 |
 | [校验](../server/agent/validate.test.ts) | 文件清单、依赖、按钮和脚本语法、内联事件处理器 |
 | [工具注册](../server/plugins/catalog.test.ts) 与 [搜索](../server/agent/plugins/search-files.test.ts) | 插件按需启用、重名拒绝、增量搜索、输出边界 |
 | [网关](../server/http/app.test.ts) 与 [配额](../server/http/limits.test.ts) | 来源、输入、滚动时间窗、IPv6 分组、全局/单来源并发、重启恢复与脱敏错误 |
@@ -39,6 +40,8 @@ npm run verify
 | [离线编辑](../scripts/offline.test.mjs) | 断网禁止发送，首页与项目草稿分离，恢复网络不自动发送 |
 
 真实断线验收：`node scripts/live-reconnect.mjs https://atomsdev.lninl.com`。脚本消耗一次线上生成，在收到进度后断网、联网并在任务仍运行时刷新。断言只有一个 POST，后续 GET 沿用同一任务标识，只产生一个版本。
+
+真实附件验收：`node scripts/live-attachments.mjs https://atomsdev.lninl.com "DeepSeek Chat"`。每次运行消耗一次推理任务。随机生成文档标题和一张带六位数字的 JPEG，不将两项答案写进需求和文件名，校验生成页面同时呈现二者。末尾参数可改为其他已启用的识图连接名称。
 
 ## 真实推理与回归策略
 

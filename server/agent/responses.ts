@@ -17,6 +17,13 @@ type Replay = Map<string, { signature: string; items: Item[] }>
 function project(messages: Message[], replay: Replay) {
   const input: object[] = []
   for (const row of messages) {
+    if (row.role === 'user' && row.images?.length) {
+      input.push({ role: row.role, content: [
+        { type: 'input_text', text: row.content },
+        ...row.images.map(image_url => ({ type: 'input_image', image_url })),
+      ] })
+      continue
+    }
     if (row.role === 'tool') {
       input.push({ type: 'function_call_output', call_id: row.tool_call_id, output: row.content })
       continue

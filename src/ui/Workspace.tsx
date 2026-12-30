@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Braces, Check, ChevronDown, Code2, Copy, Eye, Layers3, LoaderCircle, Maximize2,
-  Minimize2, Monitor, RefreshCw, RotateCcw, Smartphone, Tablet, Terminal, X,
+  Minimize2, Monitor, Paperclip, RefreshCw, RotateCcw, Smartphone, Tablet, Terminal, X,
 } from 'lucide-react'
 import type { AgentEvent, AppProps, Files } from '../contract'
 import { Preview } from '../preview'
@@ -32,6 +32,14 @@ function Steps({events, live}: {events: AgentEvent[]; live?:boolean}) {
   </details>
 }
 
+function UserMessage({prompt,attachmentNames}:{prompt:string;attachmentNames?:string[]}) {
+  return <div className="bubble">{prompt}
+    {attachmentNames?.map((name,i)=><div className="sent-file" key={i}>
+      <Paperclip size={13}/><span title={name}>{name}</span>
+    </div>)}
+  </div>
+}
+
 function Conversation({app,inspect}: {app:AppProps;inspect:()=>void}) {
   const log = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
@@ -51,7 +59,7 @@ function Conversation({app,inspect}: {app:AppProps;inspect:()=>void}) {
       {!current && !run && <div className="no-chat"><Mark/>说说你想做的应用，从这里开始构建。</div>}
       {project?.versions.map((v,i)=>
         <section key={v.id} className="turn">
-          <div className="bubble">{v.prompt}</div>
+          <UserMessage prompt={v.prompt} attachmentNames={v.attachmentNames}/>
           <div className="assistant"><Mark/>AtomsDev</div>
           <Steps events={v.events}/>
           <div className="reply">{v.reply}</div>
@@ -62,7 +70,7 @@ function Conversation({app,inspect}: {app:AppProps;inspect:()=>void}) {
           </div>
         </section>)}
       {run && <section className="turn">
-        <div className="bubble">{run.prompt}</div>
+        <UserMessage prompt={run.prompt} attachmentNames={run.attachmentNames}/>
         <div className="assistant" role="status"><Mark/>AtomsDev<LoaderCircle className="spin" size={14}/></div>
         <Steps events={run.events} live/>
         <div className="reply">{run.text}</div>

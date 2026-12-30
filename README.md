@@ -17,6 +17,8 @@
 
 **切换模型**：点击输入框左下角，选择已配置的模型。支持 OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages。线上示例的三个协议均由 DeepSeek Flash 提供。切换后可以继续修改同一个项目，不改变已启动的任务。
 
+**用文档和图片构建**：点击回形针、拖放文件，或直接粘贴截图。例如上传表格和页面草图，输入「用表格里的数据，按草图做一个可筛选的看板」。点击附件核对实际提取的内容再发送。支持 PDF、DOCX、PPTX、XLSX、Markdown、CSV、JSON、文本、代码及 PNG、JPEG、WebP、GIF。详见[解析与隐私边界](docs/attachments.md)。
+
 **查看扩展**：首页「使用帮助」和工作区「上下文」均可展开「扩展能力」，查看实际加载的模型、工具和渲染器。通过环境配置启停工具，无需改动 Agent 循环。
 
 **断线恢复**：已经开始的生成不依赖单个浏览器连接。短暂断网后会按事件位置自动接回同一任务；刷新或重新打开原项目时重读该任务的事件流，不重新提交模型请求。服务端检测最后一个订阅者断开后给运行中任务 60 秒宽限，任务结束后的结果可重取 120 秒。超出窗口、服务重启或主动停止后不能续算，保留原需求供手动重试。未发送草稿保存在当前标签页，联网不会自动发送。
@@ -54,6 +56,7 @@ npx playwright install chromium
 npm run browser
 node scripts/timer.mjs
 node scripts/live-reconnect.mjs https://atomsdev.lninl.com
+node scripts/live-attachments.mjs https://atomsdev.lninl.com "DeepSeek Chat"
 ```
 
 浏览器测试依赖模型遵守指定按钮文字及 DOM 标识，失败时需区分生成偏差和产品回归。可指定 `CHROMIUM_PATH` 使用已有浏览器。

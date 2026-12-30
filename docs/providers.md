@@ -36,6 +36,7 @@ AI_PROVIDERS_FILE=deploy/providers.deepseek.json
     "id": "anthropic",
     "label": "Anthropic",
     "protocol": "anthropic",
+    "vision": true,
     "model": "YOUR_CLAUDE_MODEL",
     "apiKeyEnv": "ANTHROPIC_API_KEY"
   }
@@ -43,6 +44,8 @@ AI_PROVIDERS_FILE=deploy/providers.deepseek.json
 ```
 
 默认为首项，可用 `AI_DEFAULT_PROVIDER=openai-responses` 指定。显式列表会**替换**旧的 DeepSeek 单模型配置，不会根据机器上其他 Key 自动添加选项。服务启动时检查 ID 唯一、协议、地址、环境变量和请求头；错误会阻止启动，不会偷偷切换供应商。修改后重启并刷新页面。`GET /api/config` 可检查公开清单，不会触发推理。
+
+确认模型支持图片与工具混合调用后，设置 `"vision": true`。自定义连接默认仅允许文本和文档；三种协议都支持[图片附件](attachments.md)。是否可识图也随清单公开，前端和服务端均会校验。
 
 | protocol | 默认 baseURL | 自动追加路径 | 适配 |
 | --- | --- | --- | --- |

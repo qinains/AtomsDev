@@ -5,6 +5,7 @@ import {checkSize} from '../agent/validate.js'
 import {AgentError} from '../agent/errors.js'
 import type {ProviderRegistry} from '../providers.js'
 import {RunLimits} from './limits.js'
+import {validAttachments} from './attachments.js'
 import {RunPool,type ReplayOptions,type RunStream} from './runs.js'
 import type {Snapshots} from './shares.js'
 
@@ -21,23 +22,25 @@ function json(res:ServerResponse,status:number,object:unknown) {
 }
 
 const maxBytes = 512*1024
-async function body(req:IncomingMessage) {
-  if (Number(req.headers['content-length'])>maxBytes) return null
+async function body(req:IncomingMessage,limit=maxBytes) {
+  if (Number(req.headers['content-length'])>limit) return null
   let size = 0
   const parts:Buffer[] = []
   for await (const part of req) {
     size += part.length
-    if (size>maxBytes) return null
+    if (size>limit) return null
     parts.push(part)
   }
   return JSON.parse(Buffer.concat(parts).toString())
 }
 async function readInput(req:IncomingMessage) {
-  const {prompt,files={},state,providerId} = await body(req)
+  const {attachments=[],...payload} = await body(req,2*1024*1024)
+  if(Buffer.byteLength(JSON.stringify(payload))>maxBytes || !validAttachments(attachments)) return null
+  const {prompt,files={},state,providerId} = payload
   if (typeof prompt!=='string' || !prompt.trim() || prompt.length>4000 ||
     !files || typeof files!=='object' || Array.isArray(files)) return null
   checkSize(files)
-  return {prompt:prompt.trim(),files,state,providerId}
+  return {prompt:prompt.trim(),files,state,providerId,attachments}
 }
 
 function client(req:IncomingMessage,config:Config) {
@@ -111,6 +114,9 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
   if (!providers.manifest.providers.length) return json(res,503,{code:'unconfigured',message:'服务端未配置模型密钥。'})
   const connection=providers.resolve(providerId)
   if (!connection) return json(res,400,{message:'所选模型不可用，请刷新后选择其他模型。'})
+  if(!connection.vision && task.attachments.some(a=>a.kind==='image')) {
+    return json(res,400,{message:'当前模型不支持图片，请切换模型或移除图片。'})
+  }
   if(id && pool.full) return json(res,429,{message:'请求繁忙，请稍后再试。'})
   const release = limits.reserve(client(req,config))
   if (!release) return json(res,429,{message:'请求繁忙或已达到体验额度，请稍后再试。'})
@@ -142,7 +148,7 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
 }
 
 const mime:Record<string,string> = {
-  html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',
+  html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',
   svg:'image/svg+xml',woff2:'font/woff2',png:'image/png',webp:'image/webp'
 }
 

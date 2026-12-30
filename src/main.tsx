@@ -5,7 +5,8 @@ import { removeProjectStorage } from './preview'
 import { commit, list, sorted, type Entry } from './store'
 import { generate, ReconnectTimeout } from './stream'
 import {activeLinks,publicName,publishVersion,revokeLink,Viewer} from './share'
-import type { AgentEvent, AppProps, Version } from './contract'
+import type { AgentEvent, AppProps, Attachment, Version } from './contract'
+import {attachmentError} from '../shared/attachments'
 
 const uuid = () => crypto.randomUUID()
 const routeId = () => location.hash.slice(1)
@@ -21,6 +22,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   const project = projects.find(p=>p.id===id) ?? null
   const current = project?.versions.find(v=>v.id===project.currentId) ?? null
   const [draft,setDraft] = useState(project?.pending ?? '')
+  const [attachments,setAttachments] = useState<Attachment[]>(project?.pendingAttachments??[])
   const [error,setError] = useState(bootError)
   const [defaultModel,setDefaultModel] = useState('DeepSeek')
   const [providers,setProviders] = useState<AppProps['providers']>([])
@@ -49,7 +51,9 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
 
   function switchTo(next:string) {
     setId(next)
-    setDraft(projects.find(p=>p.id===next)?.pending ?? '')
+    const row=projects.find(p=>p.id===next)
+    setDraft(row?.pending ?? '')
+    setAttachments(row?.pendingAttachments??[])
     setError(null)
   }
 
@@ -122,7 +126,8 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   }
 
   function append(row:Entry,version:Version) {
-    return save({...row,updatedAt:timestamp(row),pending:undefined,runId:undefined,runProviderId:undefined,
+    return save({...row,updatedAt:timestamp(row),pending:undefined,pendingAttachments:undefined,
+      runId:undefined,runProviderId:undefined,
       versions:[...row.versions,version],currentId:version.id},row)
   }
 
@@ -132,7 +137,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     if (index===-1 || key===current?.id) return
     const version = project.versions[index]
     setError(null)
-    void append(project,{...version,id:uuid(),createdAt:Date.now(),prompt:'恢复版本 V'+(index+1),
+    void append(project,{...version,id:uuid(),createdAt:Date.now(),attachmentNames:undefined,prompt:'恢复版本 V'+(index+1),
       reply:'已恢复此版本的文件和工作上下文。之后的版本仍可在历史中查看。',events:[]}).catch(failure)
   }
 
@@ -146,17 +151,28 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     const prompt = value.trim()
     if (busy.current || !prompt) return
     if (!resume && !navigator.onLine) return setError('已离线，请联网后再发送。')
-    if (!resume && project?.runId && project.pending===prompt) resume=true
+    if (!resume && project?.runId && project.pending===prompt &&
+      JSON.stringify(project.pendingAttachments??[])===JSON.stringify(attachments)) resume=true
+    if(!resume) {
+      const problem=attachmentError(attachments)
+      if(problem) return setError(problem)
+      if(attachments.some(a=>a.kind==='image') && !providers.find(p=>p.id===selected)?.vision) {
+        return setError('当前模型不支持图片，请切换模型或移除图片。')
+      }
+    }
     if (prompt.length>4000) return setError('请将需求缩短到 4,000 字以内。')
     const controller = new AbortController()
     busy.current = controller
     const base = project ?? {id:uuid(),name:Array.from(prompt.replace(/\s+/g,' ')).slice(0,24).join(''),
       updatedAt:0,versions:[],currentId:''}
     const row:Entry = resume && project ? project :
-      {...base,pending:prompt,runId:uuid(),runProviderId:selected||undefined,updatedAt:timestamp(base)}
+      {...base,pending:prompt,pendingAttachments:attachments.length?attachments:undefined,
+        runId:uuid(),runProviderId:selected||undefined,updatedAt:timestamp(base)}
+    const attachmentNames=row.pendingAttachments?.map(a=>a.name)
     setError(null)
-    setRun({prompt,events:[],text:''})
+    setRun({prompt,events:[],text:'',attachmentNames})
     setDraft('')
+    setAttachments([])
     const events:AgentEvent[] = []
     let persisted=resume
     try {
@@ -171,14 +187,17 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
         setRun(prev=>prev && (event.type==='delta'
           ? {...prev,text:prev.text+event.text}
           : {...prev,events:[...prev.events,event]}))
-      },row.runId!,resume,row.runProviderId)
+      },row.runId!,resume,row.runProviderId,row.pendingAttachments)
       controller.signal.throwIfAborted()
-      await append(row,{id:uuid(),createdAt:Date.now(),prompt,events,...result})
+      await append(row,{id:uuid(),createdAt:Date.now(),prompt,events,attachmentNames,...result})
     } catch(e) {
       setDraft(prompt)
+      setAttachments(row.pendingAttachments??[])
       if (!controller.signal.aborted) failure(e)
       if(persisted && !(e instanceof ReconnectTimeout)) {
-        await save({...row,runId:undefined,runProviderId:undefined,updatedAt:timestamp(row)},row).catch(failure)
+        // Keep retry files on screen, but never restore discarded content on a later visit.
+        await save({...row,runId:undefined,runProviderId:undefined,pendingAttachments:undefined,
+          updatedAt:timestamp(row)},row).catch(failure)
       }
     } finally {
       busy.current = null
@@ -186,7 +205,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     }
   }
 
-  return <App {...{projects,project,current,draft,setDraft,run,error,model,providers,providerId,selectProvider,
+  return <App {...{projects,project,current,draft,setDraft,attachments,setAttachments,run,error,model,providers,providerId,selectProvider,
     rename,remove,submit,restore,shares,publish,revoke,shareName,tools}}
     open={navigate} home={()=>navigate('')} stop={()=>busy.current?.abort()} dismissError={()=>setError(null)} />
 }

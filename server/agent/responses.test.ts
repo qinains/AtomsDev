@@ -161,6 +161,20 @@ test('Responses pre-abort does not start a request', async () => {
   })
 })
 
+test('Responses maps user images to native input_image blocks only on the owning request', async () => {
+  const images = ['data:image/jpeg;base64,QQ==', 'data:image/png;base64,Qg==']
+  await mock([sse([completed([])])], async requests => {
+    const messages: Message[] = [...input.messages, { role: 'user', content: 'Use these', images }]
+    await responsesProvider(config).complete({ ...input, messages })
+    assert.deepEqual(requests[0].input, [...input.messages, {
+      role: 'user', content: [
+        { type: 'input_text', text: 'Use these' },
+        ...images.map(image_url => ({ type: 'input_image', image_url })),
+      ],
+    }])
+  })
+})
+
 test('DeepSeek Responses uses non-thinking mode and custom headers without unsupported storage fields', async () => {
   const previous = globalThis.fetch
   const headers = { 'User-Agent': 'AtomsDev/1.0' }

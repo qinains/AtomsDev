@@ -24,7 +24,7 @@ test('legacy DeepSeek configuration and no automatic use of unrelated AI keys',(
   assert.equal(providerRegistry(keys).manifest.providers.length,0)
   const legacy=providerRegistry({...keys,DEEPSEEK_API_KEY:'fixture-ds'})
   assert.deepEqual(legacy.manifest,{model:'deepseek-flash',defaultProvider:'deepseek',
-    providers:[{id:'deepseek',model:'deepseek-flash',label:'DeepSeek',protocol:'chat'}]})
+    providers:[{id:'deepseek',model:'deepseek-flash',label:'DeepSeek',protocol:'chat',vision:true}]})
   assert.equal(legacy.resolve()?.apiKey,'fixture-ds')
   assert.equal(legacy.resolve()?.baseURL,'https://api.deepseek.com')
 })

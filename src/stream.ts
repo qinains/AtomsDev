@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentResult } from '../shared'
+import type { AgentEvent, AgentResult, Attachment } from '../shared'
 import type { Version } from './contract'
 
 type Packet = AgentEvent | {type:'done'; result:AgentResult} | {type:'error'; message:string}
@@ -23,7 +23,7 @@ function delay(ms:number,signal:AbortSignal) {
 }
 
 export async function generate(prompt:string, base:Version|null, signal:AbortSignal,
-  notify:(e:AgentEvent)=>void, id:string, resume:boolean, providerId?:string):Promise<AgentResult> {
+  notify:(e:AgentEvent)=>void, id:string, resume:boolean, providerId?:string, attachments?:Attachment[]):Promise<AgentResult> {
   const identity={'X-Run-Id':id}
   const cancel=()=>{
     void fetch(endpoint,{method:'DELETE',headers:identity,keepalive:true}).catch(()=>{})
@@ -62,7 +62,7 @@ export async function generate(prompt:string, base:Version|null, signal:AbortSig
       // Never replay the paid POST, even when its initial response is lost.
       const options:RequestInit=first ? {
         method:'POST',headers:{...identity,'content-type':'application/json'},
-        body:JSON.stringify({prompt,files:base?.files??{},state:base?.state,providerId})
+        body:JSON.stringify({prompt,files:base?.files??{},state:base?.state,providerId,attachments})
       } : {method:'GET',headers:{...identity,'X-Run-Cursor':String(cursor)},cache:'no-store'}
       const reconnect=!first
       first=false

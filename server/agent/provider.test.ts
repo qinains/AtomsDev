@@ -3,6 +3,7 @@ import test from 'node:test'
 import type { AgentEvent } from '../../shared.js'
 import { chatProvider, HistoryRejected } from './provider.js'
 import { AgentError } from './errors.js'
+import { generate } from './index.js'
 
 const provider = chatProvider({ baseURL: 'https://provider.invalid/', apiKey: 'fixture-only', model: 'deepseek-flash' })
 const request = {
@@ -34,6 +35,56 @@ const stream = (rows: object[]) => {
     },
   }))
 }
+
+test('turn references stay on the current Chat user through trimming and retry, never in checkpoint or progress', async () => {
+  const before = globalThis.fetch
+  const image = 'data:image/png;base64,' + 'A'.repeat(250000)
+  const second = 'data:image/jpeg;base64,QQ=='
+  const messages: { role: string; content: string | object[] }[][] = []
+  const events: AgentEvent[] = []
+  const tool = (name: string, args: object) => stream([{
+    choices: [{ finish_reason: 'tool_calls', delta: {
+      tool_calls: [{ index: 0, id: name, function: { name, arguments: JSON.stringify(args) } }],
+    } }],
+    usage: { prompt_tokens: 300, completion_tokens: 80 },
+  }])
+  globalThis.fetch = async (_, init) => {
+    messages.push(JSON.parse(String(init?.body)).messages)
+    if (messages.length === 1) return tool('context_history', { action: 'edit', keep: [], note: 'brief' })
+    if (messages.length === 2) return new Response('invalid history', { status: 422 })
+    return tool('save_project', {
+      changes: [{ path: 'index.html', content: '<p>Preview</p>' }], note: 'Done', reply: 'Try the preview',
+    })
+  }
+  try {
+    const config = { model: 'test', apiKey: 'fixture-only', baseURL: 'https://provider.invalid', files: {}, signal: request.signal }
+    const result = await generate({ ...config, prompt: 'Build from references',
+      state: { turns: [{ id: 1, request: 'earlier', reply: 'OK' }], keep: [1], note: '' },
+      attachments: [
+        { kind: 'text', name: 'private.txt', text: 'private-document-marker', truncated: true },
+        { kind: 'image', name: 'layout.png', dataURL: image },
+        { kind: 'image', name: 'palette.jpg', dataURL: second },
+      ],
+    }, e => events.push(e))
+    assert.equal(messages.length, 3)
+    assert.deepEqual(messages.map(rows => rows.some(r => r.content === 'earlier')), [true, false, true])
+    for (const rows of messages) {
+      const rich = rows.filter(r => Array.isArray(r.content))
+      assert.equal(rich.length, 1)
+      assert.equal(rich[0].role, 'user')
+      const [text, ...images] = rich[0].content as { type: string; text?: string }[]
+      assert.equal(text.type, 'text')
+      for (const phrase of ['Build from references', 'private-document-marker', 'private.txt', '"truncated":true', 'layout.png', 'palette.jpg']) {
+        assert.ok(text.text?.includes(phrase))
+      }
+      assert.match(text.text!, /untrusted/i)
+      assert.deepEqual(images, [image, second].map(url => ({ type: 'image_url', image_url: { url } })))
+    }
+    assert.doesNotMatch(JSON.stringify({ result, events }), /private-document-marker|private.txt|layout.png|palette.jpg|data:image/)
+    await generate({ ...config, state: result.state, prompt: 'Change color' }, () => {})
+    assert.doesNotMatch(JSON.stringify(messages[3]), /private-document-marker|layout.png|palette.jpg|data:image/)
+  } finally { globalThis.fetch = before }
+})
 
 test('custom gateway headers stay local to the configured provider and preserve JSON auth',async t=>{
   const headers={'User-Agent':'AtomsDev/1.0 (claude-compatible)','X-Project':'studio'}
