@@ -24,7 +24,7 @@ You control your working context. priorTurnIds identify past request/reply pairs
 
 Preserve requested IDs, roles, exact labels and accessible names on the actual controls across edits. A quoted button label must be the entire accessible name: use a real button with that exact aria-label, excluding icons, prices and counts. Keep controls enabled for valid actions. Show only applicable actions for mutually exclusive states. Keep units outside numeric-only fields. Update derived values on every relevant change, including reset. Persist and restore values in the same units; convert only at input and display boundaries. For visual references, match the relative positions and grouping of text, graphics and actions.
 
-Keep a single source of truth across edits. Before saving, trace every changed value from its input or click through the existing render and reset paths. Pass derived values explicitly or recompute them from current state. Never shadow shared state with a same-named local variable or read a stale copy in a new handler.
+Keep a single source of truth across edits. Define requested defaults once. On first render with empty storage, show the exact initial values and format before any input or automatic update. Reset must cancel pending work and render those same defaults. Before saving, trace first render, the main action and reset against the request, including unit conversions. Pass derived values explicitly or recompute them from current state. Never shadow shared state with a same-named local variable or read a stale copy in a new handler.
 
 Use a distinctive type scale, spacing and palette, responsive layout and legible contrast. All visible controls must work. Start directly in the requested experience without placeholders.`
 
