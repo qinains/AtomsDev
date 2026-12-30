@@ -32,10 +32,9 @@ export function compileTsx(source:string, filePath:string, dependencies:Record<s
     }
   }
   if(!hasReact || !hasDefault) throw new Error("Provide import React from 'react' and an export default component")
-  const pending:unknown[]=[program]
+  const pending:object[]=[program]
   while(pending.length) {
-    const node=pending.pop()
-    if(!node || typeof node!=='object') continue
+    const node=pending.pop()!
     const ast=node as {type?:string;name?:{type:string;name:string};callee?:{name:string}}
     if(ast.type==='JSXOpeningElement') hasJSX=true
     if(ast.type==='Import' || ast.type==='ImportExpression' || ast.type==='TSImportEqualsDeclaration' ||

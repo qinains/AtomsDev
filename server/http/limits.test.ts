@@ -58,6 +58,22 @@ test('IPv6 addresses in one /64 share a client budget',()=>{
   release()
 })
 
+test('older releases cannot free a reused client slot after out-of-order completion',()=>{
+  const limits=new RunLimits({...options,perClient:2,minute:4})
+  const first=limits.reserve('A',0)!,second=limits.reserve('A',0)!
+  second()
+  const third=limits.reserve('A',0)!
+  second()
+  assert.deepEqual(limits.tryReserve('A',0),{reason:'client'})
+  first()
+  third()
+  const fresh=limits.reserve('A',3600000)!,next=limits.reserve('A',3600000)!
+  first()
+  assert.deepEqual(limits.tryReserve('A',3600000),{reason:'client'})
+  fresh()
+  next()
+})
+
 test('compressed IPv6 leases remain counted until each concurrent job releases its own slot',()=>{
   const limits=new RunLimits({...options,perClient:2,minute:4})
   const first=limits.reserve('::1')!

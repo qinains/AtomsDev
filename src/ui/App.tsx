@@ -10,7 +10,8 @@ import { pluginCommand } from '../workflow-plugins'
 import { Preview, downloadProject, renderers } from '../preview'
 import { DashboardArt, FocusArt, Mark, Sculpture, TravelArt } from './Art'
 import { pendingPlanHint, Workspace } from './Workspace'
-import { Composer, when } from './Composer'
+import { Composer } from './Composer'
+import { versionsOf, when } from './projectInfo'
 import { totalUsage } from './usage'
 import { goalExample, goalLimit, resumeNotice, targetOptions } from './composerPlugins'
 import { Overlay } from './Overlay'
@@ -158,10 +159,9 @@ function Intro({app, show}: {app: AppProps; show: Show}) {
 function Header({app, show}:{app:AppProps; show:Show}) {
   const { project, current, run } = app
   const [busy, setBusy] = useState(false)
-  async function save() {
-    if (!current || !project) return
+  async function save(version:Version,name:string) {
     setBusy(true)
-    try { await downloadProject(current.files, project.name) }
+    try { await downloadProject(version.files,name) }
     catch { window.alert('下载失败，请稍后重试。') }
     finally { setBusy(false) }
   }
@@ -180,7 +180,8 @@ function Header({app, show}:{app:AppProps; show:Show}) {
       {project ? <>
         <button title="上下文" className="text-button" onClick={()=>show({kind:'context'})}><Layers3/><span>上下文</span></button>
         <button title="历史版本" className="text-button" onClick={()=>show({kind:'history'})}><History/><span>历史版本</span></button>
-        <button title="下载源码" disabled={!current || busy} className="primary dark" onClick={save}>{busy?<Loader className="spin"/>:<Download/>}<span>下载源码</span></button>
+        <button title="下载源码" disabled={!current || busy} className="primary dark"
+          onClick={current?()=>save(current,project.name):undefined}>{busy?<Loader className="spin"/>:<Download/>}<span>下载源码</span></button>
         <button title="分享" aria-label="分享" disabled={!current || Boolean(run)} className="primary share-trigger" onClick={()=>show({kind:'share'})}><Share2/><span>分享</span></button>
       </> : <>
         <button className="search-trigger" onClick={()=>show({kind:'search'})} title="查找项目"><Search size={16}/><span>查找项目</span><kbd>{/Mac/i.test(navigator.platform)?'⌘ K':'Ctrl K'}</kbd></button>
@@ -221,7 +222,7 @@ function WorkingMemory({state}: {state:unknown}) {
 
 function Extensions({app}:{app:AppProps}) {
   const {target}=app
-  const tools=(app.tools ?? []).filter(tool=>!tool.plugin || target==='web' || target==='app' || tool.tsx?.includes(target))
+  const tools=app.tools.filter(tool=>!tool.plugin || target==='web' || target==='app' || tool.tsx?.includes(target))
   const active=app.providers?.find(p=>p.id===app.providerId)
   return <details className="extensions" onToggle={e=>{
     if (e.currentTarget.open) e.currentTarget.scrollIntoView({block:'nearest'})
@@ -249,7 +250,7 @@ function Extensions({app}:{app:AppProps}) {
 }
 
 function Context({app}:{app:AppProps}) {
-  const versions = app.project?.versions || []
+  const versions = versionsOf(app.project)
   const pending=app.run??app.budget
   const usage=totalUsage(pending?.events??app.current?.events)
   const actions = [...versions.map(v=>v.events),...(pending?[pending.events]:[])]
@@ -305,10 +306,9 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
       <Extensions app={app}/>
     </div>
   </Overlay>
-  if (modal.kind==='context') return <Overlay title="工作上下文" close={close}><Context app={app}/></Overlay>
   if (modal.kind==='share') return <Overlay title="分享应用" close={close}><SharePanel app={app}/></Overlay>
   if (modal.kind==='history') {
-    const versions = app.project?.versions || []
+    const versions = versionsOf(app.project)
     return <Overlay title="历史版本" close={close}>
       <p>{app.budget?'请先从断点继续或放弃断点，再恢复版本。':app.proposal && versions.length>1?pendingPlanHint:versions.length?'恢复将创建一份新版本，保留已有的所有修改记录。':'首次构建成功后即可查看历史版本。'}</p>
       {[...versions].reverse().map((v,i)=><div className="version-item" key={v.id}>
@@ -352,7 +352,7 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
       </form>
     </Overlay>
   }
-  return null
+  return <Overlay title="工作上下文" close={close}><Context app={app}/></Overlay>
 }
 
 export default function App(app:AppProps) {

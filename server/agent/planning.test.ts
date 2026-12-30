@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AgentEvent, AgentInput } from '../../shared.js'
 import { AgentError, generate } from './index.js'
+import { planning } from './planning.js'
 import type { Completion, Provider } from './provider.js'
 
 const image = 'data:image/png;base64,QQ=='
@@ -33,6 +34,12 @@ function fixture(...responses: Completion[]) {
   }
   return { provider, requests, events, emit: (e: AgentEvent) => events.push(e) }
 }
+
+test('default planning exposes only the HTML read tool and plan proposal', () => {
+  const tools=planning.tools()
+  assert.deepEqual(tools.map(t=>t.name),['read_files','propose_plan'])
+  assert.match(JSON.stringify(tools[0].parameters),/index\.html/)
+})
 
 test('planning uses project context, read-only tools and attachments without producing a version', async () => {
   const old = JSON.stringify(input)

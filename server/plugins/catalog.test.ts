@@ -2,13 +2,18 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {catalog} from './catalog.js'
 import {WorkingHistory} from '../agent/history.js'
-import type {ToolPlugin} from '../agent/tools.js'
+import {toolsFor,type ToolPlugin} from '../agent/tools.js'
 import {installedTools} from './installed.js'
 
 test('one deployment registry drives both provider tools and the studio manifest',()=>{
   const all=catalog()
   assert.deepEqual(all.tools,installedTools.map(item=>item.tool))
   assert.deepEqual(all.manifest.filter(t=>t.plugin).map(t=>t.label),installedTools.map(item=>item.label))
+  for(const target of ['app','expo','react'] as const) {
+    const builtins=toolsFor(target)
+    assert.ok(builtins.every(tool=>tool.label.trim()))
+    assert.deepEqual(all.manifest.filter(t=>!t.plugin),builtins.map(({name,label})=>({name,label,plugin:false})))
+  }
 })
 
 test('active catalog matches the registry: opt out by name, never disable core by accident',()=>{

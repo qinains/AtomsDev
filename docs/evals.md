@@ -70,7 +70,7 @@ AI_PROVIDERS_FILE=deploy/providers.deepseek.json npm run eval:ai -- \
 
 ## 产品复测与离线复验
 
-下列四次均用相同的六题、原始断言、每题一次、不开启额外修复。保留所有结果，不以最佳值替代最近一次。公开报告可核对题目、通过数、失败类别及用量；下表对页面结构和具体交互的分析还使用了当时保留的本地候选代码，公开 JSON 不含这些代码。
+下列七次均用相同的六题、原始断言、每题一次、不开启额外修复。保留所有结果，不以最佳值替代最近一次。公开报告可核对题目、通过数、失败类别及用量；下表对页面结构和具体交互的分析还使用了当时保留的本地候选代码，公开 JSON 不含这些代码。
 
 | 报告 | 通过 | 十轮修改 | 未通过的场景 |
 | --- | ---: | --- | --- |
@@ -78,6 +78,11 @@ AI_PROVIDERS_FILE=deploy/providers.deepseek.json npm run eval:ai -- \
 | [增加诊断](evidence/product-responses-v2.json) | 5/6 | 通过 | 计时器读数在 aria-hidden 祖先下，无法按角色访问 |
 | [补充可访问性校验](evidence/product-responses-v3.json) | 3/6 | 通过 | 计时器选择器歧义、记账重载时重复换算金额、参考图标签位置错误 |
 | [工作集提示调整](evidence/product-responses-v4.json) | 5/6 | 第 4 轮预算耗尽 | 未完成十轮修改，不是终态算错或已证实遗忘 |
+| [跨版本验收 e1b3e87](evidence/product-responses-v5.json) | 5/6 | 通过 | 计时器的初始读数未通过 60 秒断言，未保留候选，不能据此推断具体原因 |
+| [初始值与重置约束 b1c4556](evidence/product-responses-v6.json) | 5/6 | 第 6 轮预算耗尽 | 第 6 轮用了 7 次调用，未交付；计时器通过 |
+| [临近预算恢复草稿 c824b02](evidence/product-responses-v7.json) | 5/6 | 通过 | 参考图中的「山野计划」同时出现于 SVG 和右侧标签，严格定位命中两个元素 |
+
+**相同分数掩盖了不同问题。** 第五次与第七次的逐题比较显示，计时器由失败转为通过，参考图反向退化。六题总输入从 64,657 增至 102,966 Token；不能宣称这次改动降低了成本。第七次的十轮题每轮最多调用 5 次，未触发第 6 次调用的草稿恢复逻辑；该逻辑由[确定性测试](../server/agent/budget-draft.test.ts)单独验证。每个版本只运行一遍，不能归因于模型本身或某一行代码。
 
 **不用密钥或浏览器即可核对两份报告。** 在仓库根目录执行以下命令，直接调用[逐题比较器](../scripts/eval/score.mjs)，不会发起新推理，也不会改写本机基线：
 
@@ -86,11 +91,11 @@ node --input-type=module -e '
 import {readFileSync} from "node:fs"
 import {compare} from "./scripts/eval/score.mjs"
 const report = v => JSON.parse(readFileSync("docs/evidence/product-responses-v"+v+".json", "utf8"))
-console.log(compare(report(1), report(4)))
+console.log(compare(report(5), report(7)))
 '
 ```
 
-预期 `comparable: true`、`improvements: ['meditation']`，并提示代码版本变化。十轮题两次都失败，比较器不会把它列为新增退化，但失败原因不同：首次在终态断言失败，第四次没有完成生成。对比总输入量时也要考虑少跑的轮次，不能把减少的 Token 全部当作优化收益。
+预期 `comparable: true`、`improvements: ['meditation']`、`regressions: ['vision']`，并提示代码版本变化。对比其他版本时也要核对是否完整跑完十轮，不能把少跑的轮次当作 Token 优化收益。
 
 第二次的失败候选，仅去掉计时器祖先的 aria-hidden 后原检查通过，已经增加[静态检查回归](../server/agent/validate.test.ts)。第三次计时器同时保留了禁用的「开始」和可用的「继续」，原检查匹配两个按钮而失败。单独用精确「继续」复验通过，说明这里有**评测器歧义**；原始结果仍记失败。第四次计时器按原检查通过。各次生成物不同，不能把这些新发现归因到没有保留源码的首次失败。
 

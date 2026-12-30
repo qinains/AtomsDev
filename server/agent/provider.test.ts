@@ -185,6 +185,26 @@ test('bad tool indices, duplicate IDs and incomplete metadata are rejected', asy
   } finally { globalThis.fetch = original }
 })
 
+test('single-call gateways can omit the index; blank SSE data and non-text milestones emit no plan', async t => {
+  const events: AgentEvent[] = []
+  const call = { id: 'a', function: { name: 'save_project', arguments: '{"plan":[null,0]}' } }
+  const packet = { choices: [{ delta: { tool_calls: [call] }, finish_reason: 'tool_calls' }] }
+  t.mock.method(globalThis, 'fetch', async () => new Response('data:  \n\ndata: ' + JSON.stringify(packet)))
+  const result = await provider.complete({ ...request, emit: event => events.push(event) })
+  assert.deepEqual(result.calls, [{ type: 'function', ...call }])
+  assert.deepEqual(events, [])
+})
+
+test('invalid SSE values fail closed; an upstream HTTP error survives a failed stream cancellation', async t => {
+  const queue = [new Response('data: null\n\n'), new Response(new ReadableStream({
+    cancel() { throw Error('private cleanup text') },
+  }), { status: 503 })]
+  t.mock.method(globalThis, 'fetch', async () => queue.shift()!)
+  await assert.rejects(provider.complete(request), { code: 'malformed' })
+  await assert.rejects(provider.complete(request),
+    e => e instanceof AgentError && e.code === 'provider' && e.status === 503 && !e.message.includes('private'))
+})
+
 test('malformed provider fields and unexpected terminal errors never masquerade as success', async () => {
   const original = globalThis.fetch
   try {

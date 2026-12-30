@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Check, Clock3, Copy, Eye, EyeOff, Globe2, Link2, LoaderCircle, LockKeyhole, Unlink2 } from 'lucide-react'
 import type { AppProps, ShareLink } from '../contract'
-import { when } from './Composer'
+import { versionsOf, when } from './projectInfo'
 import './share-display.css'
 
 function ShareField({value,version,busy,secret=false}:{value:string;version:number;busy:boolean;secret?:boolean}) {
@@ -88,7 +88,7 @@ export function SharePanel({app}:{app:AppProps}) {
   const active = live.find(s=>s.versionId===app.current?.id)
   const protectedLink=active?Boolean(active.code):requireCode
   const previous = live.filter(s=>s.id!==active?.id)
-  const versions = app.project?.versions ?? []
+  const versions = versionsOf(app.project)
 
   const versionOf = (link:ShareLink)=>versions.findIndex(v=>v.id===link.versionId)+1
   const update = async(link?:ShareLink)=>{

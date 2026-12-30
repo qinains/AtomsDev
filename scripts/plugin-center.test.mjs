@@ -12,7 +12,8 @@ const plugin={
   fields:[{key:'brand',label:'品牌',initial:'山林'},{key:'tone',label:'风格',initial:'留白'}],
 }
 const done=route=>route.fulfill({contentType:'application/x-ndjson',
-  body:JSON.stringify({type:'done',result:{files:{},reply:'',state:null,plugin}})+'\n'})
+  body:JSON.stringify({type:'status',text:'正在准备提案'})+'\n'+
+    JSON.stringify({type:'done',result:{files:{},reply:'',state:null,plugin}})+'\n'})
 const provider={id:'primary',label:'离线模型',model:'plugin-offline',protocol:'chat'}
 const button=(root,name)=>root.getByRole('button',{name,exact:true})
 let browser

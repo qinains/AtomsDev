@@ -27,7 +27,7 @@ async function request(path:string,opts:RequestInit={}) {
   }
   return res.json()
 }
-export async function publishVersion(name:string,current:Version,requireCode=false):Promise<OwnerLink> {
+export async function publishVersion(name:string,current:Version,requireCode:boolean):Promise<OwnerLink> {
   const {id,owner,expiresAt,code} = await request('',{method:'POST',
     headers:{'content-type':'application/json'},body:JSON.stringify({name,files:current.files,requireCode:requireCode||undefined})})
   const link={id,owner,expiresAt,url:location.origin+'/s/'+id,versionId:current.id}
@@ -55,7 +55,7 @@ export function Viewer({id}:{id:string}) {
     reading.current=true
     if(code) setChallenge({busy:true,message:''})
     try {
-      const data=await request('/'+id,code?{headers:{Authorization:'Bearer '+code}}:{})
+      const data=await request('/'+id,code?{headers:{Authorization:'Bearer '+code}}:undefined)
       setSnapshot(data)
       setChallenge(undefined)
     } catch(e) {

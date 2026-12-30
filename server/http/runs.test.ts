@@ -77,6 +77,10 @@ test('disconnect and resume from a packet cursor; duplicate POST shares work and
 
 test('origin, capability and cursor checks reject before starting or replaying generation', async t => {
   const f = await fixture(t)
+  assert.equal((await f.request('PUT')).status,405)
+  assert.equal((await f.request('POST',{'content-type':'text/plain'})).status,415)
+  assert.equal((await f.request('DELETE',{'x-checkpoint-id':randomUUID()})).status,400)
+  assert.equal((await f.request('POST',{'x-checkpoint-id':randomUUID()})).status,400)
   for (const method of ['GET', 'POST', 'DELETE']) {
     assert.equal((await f.request(method, { origin: 'https://another.example' })).status, 403)
     assert.equal((await f.request(method, { 'sec-fetch-site': 'cross-site' })).status, 403)
@@ -140,6 +144,32 @@ test('last disconnected reader starts a grace period then cancels upstream', asy
   const packets = await lines(await f.request('GET'))
   assert.equal(packets.at(-1).code, 'aborted')
   assert.equal(f.calls(), 1)
+})
+
+test('a destroyed or throwing reader cannot interrupt siblings; pulse failures release the last lease',async()=>{
+  let releases=0
+  const stream=new RunStream(2000,false,{pulse:5},()=>{releases++})
+  const writes:string[]=[]
+  const fail=()=>{throw Error('closed socket')}
+  const attach=(write:(chunk:Buffer|string,callback?:(e:Error)=>void)=>void,destroyed=false)=>{
+    const reader=Object.assign(new EventEmitter(),{destroyed,write,writeHead(){},end(){}})
+    assert.equal(stream.attach(reader as unknown as ServerResponse,0),200)
+  }
+  try {
+    attach(fail,true)
+    attach(fail)
+    attach(chunk=>{if(chunk==='\n') fail()})
+    attach((chunk,callback)=>{
+      if(callback) callback(Error('write failed'))
+      else writes.push(String(chunk))
+    })
+    stream.send({type:'status'})
+    assert.deepEqual(writes,['{"type":"status"}\n'])
+    assert.equal(stream.signal.aborted,false)
+    await once(stream.signal,'abort')
+    assert.equal(stream.stoppedBy,'aborted')
+    assert.equal(releases,1)
+  } finally {stream.stop('aborted')}
 })
 
 test('a stalled legacy socket with no close event is detached on the next heartbeat, releasing its lease once', async () => {

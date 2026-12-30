@@ -30,8 +30,8 @@ const action = (name:string, args:object, tokens:number) => ({
   text:'', tokens, calls:[{id:randomUUID(),type:'function' as const,function:{name,arguments:JSON.stringify(args)}}],
 })
 
-async function setup(t:TestContext, repeat=false) {
-  const limits = new RunLimits({concurrent:1,hourly:12,daily:12})
+async function setup(t:TestContext, repeat=false, budget=12) {
+  const limits = new RunLimits({concurrent:1,hourly:budget,daily:budget})
   const calls:Parameters<Provider['complete']>[0][]=[]
   let inspections=0
   const provider:Provider = {
@@ -104,6 +104,8 @@ test('budget pause resumes the working draft and prior evidence once, preserving
 test('abandoning a pause invalidates it, and untrusted checkpoint fields cannot start work',async t=>{
   const f=await setup(t)
   for (const invalid of ['',7,{files:{}},'not-an-id']) assert.equal((await f.post({continueFrom:invalid})).status,400)
+  for (const mode of ['goal','plan']) assert.equal((await f.post({mode,plan:undefined,continueFrom:randomUUID()})).status,400)
+  assert.equal((await fetch(f.url,{method:'DELETE',headers:{'x-checkpoint-id':'invalid'}})).status,400)
   assert.equal((await f.post({continueFrom:randomUUID()})).status,410)
   assert.equal(f.calls.length,0)
   const {checkpoint}= (await lines(await f.post())).at(-1)
@@ -124,4 +126,16 @@ test('a looping tool cannot accumulate unbounded checkpoints or trigger automati
   assert.equal(last.code,'budget')
   assert.equal(last.checkpoint,undefined)
   assert.equal(f.calls.length,6)
+})
+
+test('checkpoint capacity returns a plain budget error without evicting an earlier resumable job',async t=>{
+  const f=await setup(t,true,18)
+  const points=[]
+  for(let i=0;i<16;i++) points.push((await lines(await f.post())).at(-1).checkpoint.id)
+  const full=(await lines(await f.post())).at(-1)
+  assert.equal(full.code,'budget')
+  assert.equal(full.checkpoint,undefined)
+  const resumed=(await lines(await f.post({continueFrom:points[0]}))).at(-1)
+  assert.equal(resumed.checkpoint.steps,4)
+  assert.equal(f.calls.length,36)
 })

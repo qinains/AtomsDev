@@ -24,6 +24,19 @@ function run(args, collect = true) {
   if (child.status !== 0) throw Error('Coverage step failed: ' + args.join(' '))
 }
 
+// A one-shot Worker is terminated as soon as the page receives its result.
+// Flush first, using the same stable per-realm ID as the browser collector.
+function reportWorker() {
+  const id = crypto.randomUUID()
+  const post = self.postMessage.bind(self)
+  self.postMessage = (...args) => {
+    const counters = {}
+    for (const [file, { s, f, b }] of Object.entries(self.__coverage__)) counters[file] = { s, f, b }
+    console.debug('atoms-coverage:' + JSON.stringify({ id, counters }))
+    post(...args)
+  }
+}
+
 function prepare() {
   mkdirSync(raw)
   cpSync('deploy/providers.deepseek.json', join(work, 'deploy/providers.deepseek.json'))
@@ -43,7 +56,8 @@ function prepare() {
     const source = readFileSync(path, 'utf8')
     const code = ins.instrumentSync(driver ? 'const driver = ' + source : source, resolve(path))
     map.addFileCoverage(structuredClone(ins.lastFileCoverage()))
-    writeFileSync(join(work, path), driver ? '(()=>{'+code+'\nreturn driver})()' : code)
+    const prefix = path.endsWith('.worker.ts') ? '('+reportWorker.toString()+')();\n' : ''
+    writeFileSync(join(work, path), driver ? '(()=>{'+code+'\nreturn driver})()' : prefix+code)
   }
 }
 

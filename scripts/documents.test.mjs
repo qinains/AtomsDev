@@ -5,7 +5,9 @@ import { strToU8, zipSync } from 'fflate'
 
 // A one-page, ASCII-only PDF with a real xref table. Never fetch test files.
 function pdf(text) {
-  const stream = text ? 'BT /F1 14 Tf 40 170 Td (' + text + ') Tj ET' : ''
+  const stream = Array.isArray(text)
+    ? 'BT /F1 1 Tf 10 190 Td 1.4 TL ' + text.map(line => '(' + line + ') Tj T*').join(' ') + ' ET'
+    : text ? 'BT /F1 14 Tf 40 170 Td (' + text + ') Tj ET' : ''
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
@@ -56,6 +58,18 @@ test('local PDF worker, empty-page hint, Office structure, and extracted-only at
   await input.setInputFiles({ name: 'blank.pdf', mimeType: 'application/pdf', buffer: pdf('') })
   await page.getByText(/截图/).first().waitFor()
   assert.equal(await chip.count(), 0)
+
+  const dense = Array.from({ length: 110 }, (_, i) => String(i) + 'x'.repeat(120))
+  await input.setInputFiles({ name: 'dense.pdf', mimeType: 'application/pdf', buffer: pdf(dense) })
+  await chip.waitFor()
+  await page.getByLabel('应用需求').fill('保留 PDF 换行和截断提示')
+  const denseSent = page.waitForRequest(r => r.method() === 'POST' && r.url() === origin + '/api/generate')
+  await page.getByTitle('发送需求').click()
+  const [document] = (await denseSent).postDataJSON().attachments
+  assert.equal(document.text, dense.join('\n').slice(0, 12000))
+  assert.equal(document.truncated, true)
+  await page.locator('.checkpoint').waitFor()
+  await page.goto(origin)
 
   const slide = text => '<s xmlns:a="urn:a"><a:p><a:r><a:t>' + text + '</a:t></a:r></a:p></s>'
   await input.setInputFiles([

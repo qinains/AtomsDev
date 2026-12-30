@@ -3,6 +3,8 @@ import test from 'node:test'
 import type { AgentEvent, AgentInput } from '../../shared.js'
 import { WorkingHistory } from './history.js'
 import { AgentError, generate } from './index.js'
+import { BudgetPaused } from './checkpoint.js'
+import { coreTools } from './tools.js'
 import { HistoryRejected, type Completion, type Provider, type ToolCall } from './provider.js'
 import { validate } from './validate.js'
 
@@ -172,6 +174,27 @@ test('only whitelisted project paths; failed mixed edits are not partially appli
   validate({ ...files, 'app.js': 'throw new Error("never executed")' })
 })
 
+test('standalone save validates prior requirements even when no new prompt is supplied', () => {
+  const history = new WorkingHistory({ turns: [{id:1,request:'Use a "Save" button',reply:'ok'}], keep:[1], note:'' }, () => {})
+  const tool = coreTools.find(tool => tool.name === 'save_project')!
+  const html = '<button type="reset"><span>Save</span> $9</button>'
+  assert.throws(() => tool.run({ changes:[{path:'index.html',content:html}] },
+    { history, files:{}, emit:() => {}, signal:input.signal }), /aria-label/)
+})
+
+test('non-object tool arguments invalidate the entire batch, and non-Error plugin failures stay private', async () => {
+  let runs=0
+  const inspect=call('inspect',{})
+  const fixture=script(batch(inspect,call('save_project',[],'bad')),batch(inspect),complete)
+  await generate(input,fixture.emit,{ ...fixture, tools:[{
+    name:'inspect',description:'inspect',parameters:{},run(){ runs++; throw { detail:'private fixture' } },
+  }] })
+  assert.equal(runs,1)
+  assert.ok(!fixture.requests[1].messages.some(m=>m.role==='tool'))
+  assert.equal(fixture.requests[2].messages.at(-1)?.content,'Tool error: Invalid operation')
+  assert.doesNotMatch(JSON.stringify(fixture.events), /private fixture/)
+})
+
 test('plugins receive only workspace capabilities and cancellation stops generation', async () => {
   const fixture = script(batch(call('inspect', {})), complete)
   await generate(input, fixture.emit, { ...fixture, tools: [{
@@ -287,6 +310,36 @@ test('request and cumulative character limits stop unproductive agents', async (
   await assert.rejects(generate({ ...input, files: { 'app.js': 'x'.repeat(80000) } }, oversized.emit, oversized), budget)
   assert.ok(oversized.requests.length < 7)
   assert.ok(oversized.requests.reduce((sum, r) => sum + JSON.stringify(r.messages).length, 0) <= 240000)
+})
+
+test('cumulative input pressure folds even a below-threshold batch and preserves the latest evidence and image', async () => {
+  const reports = ['large','middle','latest'].map(id=>batch(call('report',{id},id)))
+  const fixture = script(...reports,complete)
+  const image = 'data:image/png;base64,QQ=='
+  const result = await generate({...input,attachments:[{kind:'image',name:'layout.png',dataURL:image}]},fixture.emit,{
+    ...fixture,tools:[{name:'report',description:'inspect',parameters:{},run({id}) {
+      // Leave space for four base prompts, one 15k report and the final short result, not two copies of the report.
+      if(id==='large') return 'x'.repeat(240000-4*JSON.stringify(fixture.requests[0].messages).length-25000)
+      return id==='middle'?'m'.repeat(15000):'ready'
+    }}],
+  })
+  assert.deepEqual(result.files,files)
+  const last=fixture.requests[3].messages
+  assert.deepEqual(last.filter(m=>m.role==='tool').map(m=>m.content),['ready'])
+  assert.deepEqual(last.find(m=>m.role==='user')?.images,[image])
+  assert.ok(fixture.requests.reduce((sum,r)=>sum+JSON.stringify(r.messages).length,0)<=240000)
+  assert.equal(fixture.events.filter(e=>e.type==='context' && e.action==='compact').length,2)
+})
+
+test('a budget checkpoint keeps readable evidence but no callback to the prior stream', async () => {
+  const fixture=script({...batch(call('read_files',{paths:['index.html']})),tokens:25000})
+  await assert.rejects(generate({...input,files},fixture.emit,fixture), error=>{
+    assert.ok(error instanceof BudgetPaused)
+    const count=fixture.events.length
+    assert.match(error.point.history.manage({action:'read',id:1}),/Calendar/)
+    assert.equal(fixture.events.length,count)
+    return true
+  })
 })
 
 test('budget preflight rolls back an oversized reset without sending or replaying old tool output', async () => {

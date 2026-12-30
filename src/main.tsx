@@ -6,6 +6,7 @@ import { commit, list, sorted, type Entry } from './store'
 import { BudgetPaused, CheckpointExpired, generate, RateLimited, ReconnectTimeout, releaseCheckpoint } from './stream'
 import {activeLinks,publicName,publishVersion,revokeLink,Viewer} from './share'
 import type { AgentEvent, AppProps, Attachment, Version } from './contract'
+import type { GoalProgress } from '../shared'
 import {attachmentError} from '../shared/attachments'
 import {newGoal,runGoal,toggleConfirmation} from './goal/run'
 import {approvedGoal,goalCommand} from './goal/command'
@@ -322,6 +323,10 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
           job={...job,paused:false,suggestion:undefined}
           await replace({...row,runId,pending:prompt,goalJob:job})
         }
+        const showProgress=(goal:GoalProgress)=>{
+          controller.signal.throwIfAborted()
+          setRun({prompt,events:[...events],text:'',attachmentNames,goal})
+        }
         const result=await runGoal(job,{
           signal:controller.signal,
           request:(goal,files)=>generate(prompt,files?{files,state:current?.state}:current,controller.signal,notify,
@@ -329,16 +334,17 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
           async verify(files,checks,signal) {
             const {verifyGoal}=await import('./preview/goal')
             signal.throwIfAborted()
-            return verifyGoal(files,checks,signal,findings=>{
-              if (!signal.aborted) setRun(prev=>prev?.goal?{...prev,goal:{...prev.goal,findings}}:prev)
-            })
+            // Report against the exact phase persisted before this check,
+            // including when it was re-opened after a reload.
+            const progress=row.goalJob!.progress
+            return verifyGoal(files,checks,signal,findings=>showProgress({...progress,findings}))
           },
           async persist(next) {
             const paused=Boolean(next.suggestion)
             await replace({...row,budget:undefined,runId:paused || next.progress.phase==='checking'?undefined:uuid(),
               goalJob:{...next,paused,events:[...events]}})
             reconnect=false
-            setRun(prev=>prev && {...prev,text:'',goal:next.progress})
+            showProgress(next.progress)
           },
         })
         controller.signal.throwIfAborted()

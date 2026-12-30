@@ -10,10 +10,6 @@ import { pluginCommand, type PluginEntry } from '../workflow-plugins'
 import { PluginCenter } from './PluginCenter'
 import { totalUsage } from './usage'
 
-export function when(timestamp: number) {
-  return new Date(timestamp).toLocaleString('zh-CN', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})
-}
-
 function networkStatus(notify:()=>void) {
   window.addEventListener('online',notify)
   window.addEventListener('offline',notify)

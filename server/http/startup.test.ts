@@ -49,6 +49,25 @@ test('real entry point refuses invalid numeric settings before binding', async t
   assert.match(app.errors(), /Invalid setting: PORT/)
 })
 
+test('default startup keeps the API available and logs only a generic warning if share cleanup fails', async t => {
+  const dir=await directory(t)
+  await mkdir(join(dir,'.local'))
+  await writeFile(join(dir,'.local/shares'),'not a directory')
+  const probe=createServer()
+  const port=await listen(probe)
+  await new Promise<void>(resolve=>probe.close(()=>resolve()))
+  const app=launch(t,dir,port)
+  const signal=AbortSignal.timeout(10000)
+  await Promise.all([once(app.child.stdout,'data',{signal}),once(app.child.stderr,'data',{signal})])
+  const result=await fetch('http://127.0.0.1:'+port+'/api/config')
+  assert.equal(result.status,200)
+  assert.deepEqual((await result.json()).providers,[])
+  app.child.stdin.end()
+  assert.deepEqual(await app.closed,[0,null])
+  assert.match(app.errors(),/Share cleanup failed/)
+  assert.ok(!app.errors().includes(dir))
+})
+
 test('production wiring serves the shell, applies plugin and quota config, and streams a loopback model', async t => {
   const dir = await directory(t)
   const calls: string[] = []

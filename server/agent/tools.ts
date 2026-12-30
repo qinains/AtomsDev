@@ -24,8 +24,11 @@ const text = { type: 'string' }
 const keep = { type: 'array', items: { type: 'integer' }, description: 'Original IDs to retain, strictly increasing.' }
 const note = { ...text, description: 'Updated memory (max 1200 characters): carry forward current decisions, exact UI contracts and deferred user requirements. No private reasoning or attachment contents.' }
 
-const contextHistory: ToolPlugin = {
+type Builtin = ToolPlugin & { label: string }
+
+const contextHistory: Builtin = {
   name: 'context_history',
+  label: '检索历史、选择工作上下文',
   description: 'List, search or read original history by id. Edit your working context by selecting complete blocks with keep and note. reset_edit restores all. Current request always stays.',
   parameters: {
     type: 'object',
@@ -40,8 +43,9 @@ const contextHistory: ToolPlugin = {
 
 const defaultPage = 12000
 const maxRead = 40000
-const readFiles = (paths: string[]): ToolPlugin => ({
+const readFiles = (paths: string[]): Builtin => ({
   name: 'read_files',
+  label: '按需读取项目文件',
   description: 'Read a range of the current draft. Use a small limit for targeted edits. UTF-16 offset (default 0) and limit (default 12000) apply to each path, 40000 characters total. Continue a file using its nextOffset.',
   parameters: {
     type: 'object',
@@ -99,8 +103,9 @@ function patch(files: Files, changes: unknown, paths: string[]) {
   return draft
 }
 
-const saveProject = (target: 'app' | 'expo' | 'react', priorIds: number[]): ToolPlugin => ({
+const saveProject = (target: 'app' | 'expo' | 'react', priorIds: number[]): Builtin => ({
   name: 'save_project',
+  label: '批量修改、检查并保存版本',
   description: 'Finish with ONE atomic batch. Choose prior turn IDs to keep for later and summarize constraints. Each change writes a file or replaces one unique exact find substring. Preserve other files.',
   parameters: {
     type: 'object',
@@ -154,6 +159,6 @@ const saveProject = (target: 'app' | 'expo' | 'react', priorIds: number[]): Tool
   },
 })
 
-export const toolsFor = (target: 'app' | 'expo' | 'react', priorIds: number[] = []): readonly ToolPlugin[] =>
+export const toolsFor = (target: 'app' | 'expo' | 'react', priorIds: number[] = []): readonly Builtin[] =>
   [contextHistory, readFiles(pathsFor(target)), saveProject(target, priorIds)]
 export const coreTools = toolsFor('app')

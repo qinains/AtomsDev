@@ -13,6 +13,8 @@ test('only supported files with text sources fit the aggregate character limit',
   assert.throws(() => validate({ 'app.js': 'function f() {}' }), /Missing/)
   assert.throws(() => check('   '), /Missing/)
   assert.throws(() => check('<style>body{color:red}</style>'), /visible/)
+  assert.throws(() => check('<body><!-- placeholder -->  <script type="application/json">{}</script></body>'), /visible/)
+  check('<body>Ready</body>')
 })
 
 test('bundled local resources, inline SVG and inert JSON payloads are supported', () => {
@@ -72,6 +74,7 @@ test('classic scripts share globals but not handler or function locals', () => {
   assert.throws(() => check(html + '<script>let clock=2</script>'), /Duplicate global/)
   validate({ 'index.html': html, 'app.js': '(()=>{const clock=3})()' })
   check('<p>OK</p><script>var x=0</script><script>var x=1</script>')
+  check('<p>OK</p><script>const [day] = dates; const {month} = calendar</script>')
   check(html + '<script type="application/json">{"clock":1}</script>')
 })
 

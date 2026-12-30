@@ -60,11 +60,13 @@ test('TSX strips type-only imports but checks aliased runtime imports before pre
   for(const source of [
     app.replace('{Button}', 'Button'),
     app.replace('{Plus}', '{NotInstalled as Plus}'),
+    app.replace('{Plus}', '{"NotInstalled" as Plus}'),
     app.replace('import React', 'import type React'),
     app+'\nexport {Button} from "@/components/ui/button"',
     app+'\nimport icon = require("lucide-react")',
     app.replace('<Plus/>', '<iframe/>'),
   ]) assert.throws(()=>compileApp(source))
+  assert.throws(()=>compileApp(app.replace('<Plus/>','<Plus data={{...props,nested:require("lib")}}/>')),/static imports/)
 })
 
 test('gateway accepts explicit TSX targets and rejects cross-format revisions before quota',async t=>{

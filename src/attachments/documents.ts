@@ -23,6 +23,19 @@ async function plainText(file: File) {
   return { text, truncated }
 }
 
+type PdfItem = { str: string; hasEOL: boolean } | { type: string }
+
+// Marked-content boundaries have no text. Stop at the first item over budget
+// so the caller can distinguish an exact fit from a clipped page.
+export function pdfPageText(items: Iterable<PdfItem>, remaining: number) {
+  let text = ''
+  for (const item of items) {
+    if ('str' in item) text += item.str + (item.hasEOL ? '\n' : '')
+    if (text.length > remaining) break
+  }
+  return text
+}
+
 async function pdf(file: File) {
   const [lib, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')])
   lib.GlobalWorkerOptions.workerSrc = worker.default
@@ -36,11 +49,7 @@ async function pdf(file: File) {
     while (pageCount < Math.min(doc.numPages, 100) && text.length <= limit) {
       const page = await doc.getPage(++pageCount)
       const content = await page.getTextContent()
-      for (const item of content.items) {
-        if ('str' in item) text += item.str + (item.hasEOL ? '\n' : '')
-        if (text.length > limit) break
-      }
-      text += '\n'
+      text += pdfPageText(content.items, limit - text.length) + '\n'
       page.cleanup()
     }
     if (!text.trim()) throw new DocumentError('PDF 未提取到文本，扫描件请改传截图。')

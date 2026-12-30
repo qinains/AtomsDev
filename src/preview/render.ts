@@ -27,7 +27,7 @@ export const renderers: readonly Renderer[] = [{
 type Element = DefaultTreeAdapterTypes.Element
 type Mode = 'export' | 'thumbnail' | { bridge: string }
 
-function node(name: string, attrs: Record<string, string> = {}, text?: string) {
+function node(name: string, attrs: Record<string, string>, text?: string) {
   const el = dom.createElement(name, html.NS.HTML, Object.entries(attrs).map(([name, value]) => ({ name, value })))
   if (text) dom.insertText(el, text)
   return el

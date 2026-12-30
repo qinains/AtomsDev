@@ -46,11 +46,15 @@ test('gateway validates attachments before admission; only an opted-in model rec
   })
   const large=Buffer.from(png,'base64')
   large.writeUInt32BE(50000,16)
+  // JFIF header with a 1 by 50000 baseline frame.
+  const tall=Buffer.from('ffd8ffe000104a46494600010100000100010000ffc0000b08c350000101011100ffd9','hex')
   const long={...doc,text:'a'.repeat(12000)}
   for(const payload of [null,{},'no',[null],[{kind:'tool'}],Array(5).fill(doc),[image,image,image],
     [long,long,doc],[{...doc,name:'a\nb'}],[{...doc,text:' '}],[{...doc,truncated:1}],
     [{...doc,text:'a'.repeat(12001)}],[{...doc,role:'system'}],
     ...['https://example.invalid','data:image/png;base64,AAAA','data:image/png;base64,'+large.toString('base64'),
+      'data:image/png;base64,'+png.slice(0,12),'data:image/jpeg;base64,/9j/2Q==',
+      'data:image/jpeg;base64,'+tall.toString('base64'),
       'data:image/svg+xml;base64,'+png,'data:image/jpeg;base64,'+png,image.dataURL+'=',
       'data:image/png;base64,'+'A'.repeat(720000)].map(dataURL=>[{...image,dataURL}])]) {
     const response=await post(payload)

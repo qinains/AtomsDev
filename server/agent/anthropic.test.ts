@@ -97,9 +97,10 @@ test('Messages request uses top-level system, native schema and one user message
 
 test('native SSE joins UTF-8 fragments with non-tool indexes, skips private blocks and counts cumulative usage once', async t => {
   fake(t, async () => sse(
-    start, { type: 'ping' },
+    start, { type: 'ping' }, { type: 'gateway_metadata', text: 'private' },
     open(0, { type: 'thinking' }), delta(0, { type: 'thinking_delta', thinking: 'private' }), close(0),
-    open(1, { type: 'text', text: '' }), delta(1, { type: 'text_delta', text: '开始' }), close(1),
+    open(1, { type: 'text', text: '' }), delta(1, { type: 'text_delta', text: '开始' }),
+    delta(1, { type: 'citations_delta', citation: { cited_text: 'private' } }), close(1),
     open(2, tool('a')), close(2),
     open(3, tool('b', 'save_project')), fragment(3, ''), fragment(3, '{"plan":["构建"],'),
     fragment(3, '"reply":"完成"}'), close(3),

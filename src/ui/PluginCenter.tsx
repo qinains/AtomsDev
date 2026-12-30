@@ -208,8 +208,7 @@ export function PluginCenter({app,entry,close}:Props) {
   },[])
   useEffect(()=>{
     const panel=body.current!
-    const dialog=panel.closest('dialog')
-    if(dialog) dialog.scrollTop=0
+    panel.closest('dialog')?.scrollTo(0,0)
     panel.querySelector<HTMLElement>('input:not([hidden]),textarea:not(.pc-json),[data-initial]')?.focus({preventScroll:true})
   },[screen])
 

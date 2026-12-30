@@ -139,10 +139,22 @@ test('Responses truncation accounts for usage but never executes partial output'
   })
 })
 
+test('a late function name resolves only from the completed snapshot, not inferred from a fragment', async () => {
+  const expected = call('a', 'inspect', '{"count":2}')
+  await mock([sse([
+    { type: 'response.output_item.added', output_index: 0, item: { type: 'function_call', id: expected.id } },
+    { type: 'response.function_call_arguments.delta', output_index: 0, delta: '{"count":' },
+    completed([expected]),
+  ])], async () => {
+    const result = await responsesProvider(config).complete(input)
+    assert.deepEqual(result.calls, [{ type: 'function', id: 'call_a', function: { name: 'inspect', arguments: expected.arguments } }])
+  })
+})
+
 test('Responses accepts terminal snapshot-only gateways without emitting reasoning or duplicate text', async () => {
   const response = completed([
     { type: 'reasoning', id: 'opaque', summary: [{ type: 'summary_text', text: 'hidden' }] },
-    { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Hello' }] },
+    { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Hello' }, { type: 'annotation', text: 'hidden' }] },
     call('new', 'inspect'),
   ])
   await mock([sse([response])], async () => {
@@ -229,6 +241,7 @@ test('Responses failures, malformed batches and interrupted streams are typed an
     [sse([{ type: 'response.incomplete', response: { incomplete_details: { reason: 'content_filter' } } }]), 'stream'],
     [sse([{ type: 'response.output_item.done', output_index: 0, item: a }]), 'stream'],
     [sse([{ type: 'response.completed', response: { status: 'failed' } }]), 'stream'],
+    [sse([{ message: 'private' }, completed([a])]), 'malformed'],
     [sse([{ type: 'response.output_text.delta', delta: { raw: 'private' } }]), 'malformed'],
     [sse([{ type: 'response.output_item.added', output_index: -1, item: a }]), 'malformed'],
     [sse([{ type: 'response.function_call_arguments.delta', output_index: 1, delta: 'private' }]), 'malformed'],

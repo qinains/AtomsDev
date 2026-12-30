@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { zipSync } from 'fflate'
-import { documentExtensions, readDocument } from './documents.js'
+import { documentExtensions, pdfPageText, readDocument } from './documents.js'
 
 test('document extensions cover office, data and code; markup remains plain text', async () => {
   for (const ext of ['docx', 'pptx', 'xlsx', 'pdf', 'txt', 'md', 'html', 'xml', 'csv', 'tsv', 'json', 'py', 'tsx']) {
@@ -63,4 +63,13 @@ test('only relevant office parts count against the expanded budget, all members 
   const ignored = Object.fromEntries(Array.from({ length: 4096 }, (_, i) => ['media/' + i, empty]))
   await assert.rejects(readDocument(file(zipSync(ignored, { level: 0 }))), /缺少正文/)
   await assert.rejects(readDocument(file(zipSync({ ...ignored, extra: empty }, { level: 0 }))), /数量过多/)
+})
+
+test('PDF text ignores structural tags, preserves line breaks and stops at the first over-budget item', () => {
+  const items = [
+    { type: 'beginMarkedContent' }, { str: 'A', hasEOL: false }, { str: 'B', hasEOL: true },
+    { type: 'endMarkedContent' }, { str: 'C', hasEOL: false }, { str: 'D', hasEOL: false },
+  ]
+  assert.equal(pdfPageText(items, 5), 'AB\nCD')
+  assert.equal(pdfPageText(items, 3), 'AB\nC')
 })

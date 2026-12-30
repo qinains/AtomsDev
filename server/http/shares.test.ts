@@ -73,6 +73,8 @@ test('protected files cannot become public on restart if the access digest is lo
   assert.ok(link?.code)
   const path=join(dir,(await readdir(dir))[0])
   const row=JSON.parse(await readFile(path,'utf8'))
+  await writeFile(path,JSON.stringify({...row,ownerHash:undefined,owner:link.owner}))
+  assert.equal(await new Snapshots(dir).revoke(link.id,link.owner),false)
   for(const codeHash of [undefined,null,'broken']) {
     await writeFile(path,JSON.stringify({...row,codeHash}))
     const reopened=new Snapshots(dir)
@@ -140,6 +142,38 @@ test('snapshot storage recovers from interrupted writes and missing files withou
   assert.equal(await store.view(link.id),null)
   await rm(path)
   await store.clean(link.expiresAt)
+  assert.ok(await store.create(input))
+})
+
+test('overlapping cleanup frees a single slot and preserves unrelated directory entries',async t=>{
+  const dir=await directory(t)
+  await writeFile(join(dir,'README'),'local notes')
+  const store=new Snapshots(dir,1)
+  const link=await store.create(input)
+  assert.ok(link)
+  await Promise.all([store.clean(link.expiresAt),store.clean(link.expiresAt)])
+  assert.deepEqual(await readdir(dir),['README'])
+  assert.ok(await store.create(input))
+  assert.equal(await store.create(input),null)
+})
+
+test('a failed share cleanup returns a generic HTTP error and retains the slot for the next cleanup',async t=>{
+  const dir=await directory(t)
+  const id='a'.repeat(24)
+  const path=join(dir,id+'.'+(Date.now()-1)+'.json')
+  await mkdir(path)
+  const store=new Snapshots(dir,1)
+  const server=studioServer({shares:store,providers:providerRegistry({}),trustProxy:false,timeout:1000,
+    limits:new RunLimits({concurrent:1,hourly:2,daily:2})},async()=>assert.fail('unexpected generation'))
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close()})
+  const address=server.address()
+  assert.ok(address && typeof address==='object')
+  const response=await fetch('http://127.0.0.1:'+address.port+'/api/shares/'+id)
+  assert.equal(response.status,500)
+  assert.deepEqual(await response.json(),{message:'服务端异常，请稍后重试。'})
+  await rm(path,{recursive:true})
   assert.ok(await store.create(input))
 })
 
@@ -256,4 +290,23 @@ test('HTTP sharing is independent of model, owner-only revoke, all reads no-stor
   assert.equal((await fetch(url+'/'+id,{method:'DELETE',headers:{origin}})).status,403)
   assert.equal((await fetch(url+'/'+id,{method:'DELETE',headers:{origin,authorization:'Bearer '+owner}})).status,200)
   assert.equal((await fetch(url+'/'+id)).status,404)
+})
+
+test('publication quota stops new snapshots without blocking reads of existing links',async t=>{
+  const dir=await directory(t)
+  const server=studioServer({shares:new Snapshots(dir),providers:providerRegistry({}),trustProxy:true,timeout:1000,
+    limits:new RunLimits({concurrent:1,hourly:1,daily:1})},async()=>assert.fail('unexpected generation'))
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close()})
+  const address=server.address()
+  assert.ok(address && typeof address==='object')
+  const url='http://127.0.0.1:'+address.port+'/api/shares'
+  const headers={'content-type':'application/json','x-real-ip':'192.0.2.48'}
+  const post=()=>fetch(url,{method:'POST',headers,body:JSON.stringify(input)})
+  const {id}=await (await post()).json()
+  for(let i=1;i<12;i++) assert.equal((await post()).status,201)
+  assert.equal((await post()).status,429)
+  assert.equal((await readdir(dir)).length,12)
+  assert.equal((await fetch(url+'/'+id,{headers})).status,200)
 })

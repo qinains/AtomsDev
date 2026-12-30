@@ -24,7 +24,7 @@ function clientKey(client:string) {
 // Fail closed on corrupt state or a failed write; no prompt, project or raw IP in the ledger.
 export class RunLimits {
   private active = 0
-  private inUse = new Map<string,number>()
+  private inUse = new Map<string,{active:number}>()
   private hits: Hit[] = []
 
   constructor(private limits:Limits) {
@@ -48,7 +48,7 @@ export class RunLimits {
   tryReserve(client:string, now=Date.now()): (()=>void) | Denial {
     const {hourly,daily,concurrent,minute=hourly,perClient=concurrent,file}=this.limits
     const key=clientKey(client)
-    const inUse=this.inUse.get(key)??0
+    const slot=this.inUse.get(key)??{active:0}
     const recent=this.hits.filter(h=>now-h.at<86400000)
     const hour=recent.filter(h=>h.key===key && now-h.at<3600000)
     const lastMinute=hour.filter(h=>now-h.at<60000)
@@ -62,7 +62,7 @@ export class RunLimits {
       if(expiry-now>wait) {wait=expiry-now;reason=name}
     }
     if(wait) return {reason,retryAfter:Math.ceil(wait/1000)}
-    if(inUse>=perClient) return {reason:'client'}
+    if(slot.active>=perClient) return {reason:'client'}
     if(this.active>=concurrent) return {reason:'concurrent'}
     recent.push({at:now,key})
     if(file) {
@@ -71,15 +71,14 @@ export class RunLimits {
     }
     this.hits=recent
     this.active++
-    this.inUse.set(key,inUse+1)
+    slot.active++
+    this.inUse.set(key,slot)
     let released = false
     return () => {
       if(released) return
       released = true
       this.active--
-      const left=(this.inUse.get(key)??1)-1
-      if(left) this.inUse.set(key,left)
-      else this.inUse.delete(key)
+      if(--slot.active===0) this.inUse.delete(key)
     }
   }
 }

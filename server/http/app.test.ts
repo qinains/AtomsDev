@@ -30,10 +30,11 @@ test('generation 429 gives a precise Retry-After only for timed quotas, never st
     assert.equal(response.headers.get('retry-after'),retry)
     assert.deepEqual(await response.json(),{message})
   }
-  const a=limits.reserve('A',now)!, b=limits.reserve('B',now)!
+  const a=limits.reserve('A',now)!, anonymous=limits.reserve('unknown',now)!
   now=60000
   await denied('C','当前生成任务较多，请稍后重试。')
-  b()
+  await denied('','你已有生成任务正在进行，请等任务结束后重试。')
+  anonymous()
   await denied('A','你已有生成任务正在进行，请等任务结束后重试。')
   a()
   limits.reserve('C',now)!()
@@ -45,6 +46,27 @@ test('generation 429 gives a precise Retry-After only for timed quotas, never st
   limits.reserve('B',now)!()
   await denied('C','全站 24 小时生成额度已用完，约 24 小时后可重试。','86280')
   assert.equal(calls,0)
+})
+
+test('HTTP adapters fail closed on missing URLs and never rewrite already committed responses',async t=>{
+  const server=studioServer({providers:providerRegistry({}),trustProxy:false,timeout:1000,
+    limits:new RunLimits({concurrent:1,hourly:1,daily:1})},async()=>assert.fail('unexpected generation'))
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close()})
+  const address=server.address()
+  assert.ok(address && typeof address==='object')
+  const url='http://127.0.0.1:'+address.port+'/api/config'
+  server.prependOnceListener('request',req=>{req.url=undefined})
+  assert.equal((await fetch(url)).status,404)
+  server.prependOnceListener('request',(_req,res)=>{
+    res.writeHead(503,{'Content-Type':'text/plain'})
+    res.write('maintenance')
+  })
+  const maintenance=await fetch(url)
+  assert.equal(maintenance.status,503)
+  assert.equal(await maintenance.text(),'maintenance')
+  assert.equal((await fetch(url)).status,200)
 })
 
 test('hourly client, daily global and in-flight limits are independent',()=>{

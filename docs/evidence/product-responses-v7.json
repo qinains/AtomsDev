@@ -1,0 +1,524 @@
+{
+  "suite": "869f79f973c74dd31bfcac2fc57f5063ad55b37021fc133e0c7e948c4daf14e3",
+  "group": "product",
+  "ids": [
+    "meditation",
+    "ledger",
+    "spreadsheet",
+    "vision",
+    "memory",
+    "repair"
+  ],
+  "repeats": 1,
+  "provider": "deepseek-responses",
+  "model": "deepseek-flash",
+  "protocol": "responses",
+  "revision": "c824b0223f8168a652d43ca9fecf6f5a0bcc03d5",
+  "started": "2026-12-30T16:52:13.006Z",
+  "tools": [
+    "context_history",
+    "read_files",
+    "save_project",
+    "search_files",
+    "inspect_structure"
+  ],
+  "repair": false,
+  "runs": [
+    {
+      "id": "meditation",
+      "trial": 1,
+      "input": 2068,
+      "output": 3158,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 15397,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 2068,
+            "output": 3158,
+            "cached": 1920
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 161
+        }
+      ],
+      "manualReview": "在手机宽度下检查主要操作是否易触达，计时读数是否清晰，视觉节奏是否适合冥想。"
+    },
+    {
+      "id": "ledger",
+      "trial": 1,
+      "input": 2109,
+      "output": 4844,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 10809,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 2109,
+            "output": 4844,
+            "cached": 1920
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 122
+        }
+      ],
+      "manualReview": "核对收支类型和余额层次是否清晰，长备注、小屏和空列表是否易读。"
+    },
+    {
+      "id": "spreadsheet",
+      "trial": 1,
+      "input": 2129,
+      "output": 2620,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 6086,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 2129,
+            "output": 2620,
+            "cached": 1920
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 106
+        }
+      ]
+    },
+    {
+      "id": "vision",
+      "trial": 1,
+      "input": 2341,
+      "output": 1983,
+      "repairs": 0,
+      "turns": 1,
+      "status": "fail",
+      "reason": "interaction",
+      "ms": 5590,
+      "diagnostics": {
+        "initial": {
+          "oracle": {
+            "kind": "strict",
+            "source": "media.mjs:101"
+          }
+        }
+      },
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 2341,
+            "output": 1983,
+            "cached": 2176
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 115
+        }
+      ],
+      "manualReview": "人工对照参考图检查插画、配色、字体和间距；自动检查仅覆盖文案、相对布局与按钮交互，不代表像素级还原。"
+    },
+    {
+      "id": "memory",
+      "trial": 1,
+      "input": 92038,
+      "output": 22039,
+      "repairs": 0,
+      "turns": 10,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 49567,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 2060,
+            "output": 3876,
+            "cached": 1920
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 134
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 5855,
+            "output": 3677,
+            "cached": 640
+          },
+          "keptPrior": [
+            1
+          ],
+          "archived": 2,
+          "noteChars": 141
+        },
+        {
+          "actions": [
+            "prefill",
+            "list",
+            "memory"
+          ],
+          "usage": {
+            "calls": 5,
+            "input": 26669,
+            "output": 2659,
+            "cached": 3200
+          },
+          "reads": [
+            {
+              "path": "index.html",
+              "offset": 0,
+              "length": 3630
+            },
+            {
+              "path": "app.js",
+              "offset": 0,
+              "length": 1554
+            },
+            {
+              "path": "styles.css",
+              "offset": 0,
+              "length": 3287
+            }
+          ],
+          "keptPrior": [
+            1,
+            2
+          ],
+          "archived": 3,
+          "noteChars": 141
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 5930,
+            "output": 2415,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2,
+            3
+          ],
+          "archived": 4,
+          "noteChars": 214
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 7223,
+            "output": 2156,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "archived": 5,
+          "noteChars": 246
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 8076,
+            "output": 1711,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "archived": 6,
+          "noteChars": 378
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 8464,
+            "output": 422,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "archived": 7,
+          "noteChars": 306
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 8506,
+            "output": 1184,
+            "cached": 1280
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "archived": 8,
+          "noteChars": 360
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 9144,
+            "output": 2265,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "archived": 9,
+          "noteChars": 378
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 10111,
+            "output": 1674,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "archived": 10,
+          "noteChars": 380
+        }
+      ]
+    },
+    {
+      "id": "repair",
+      "trial": 1,
+      "input": 2281,
+      "output": 438,
+      "repairs": 0,
+      "turns": 1,
+      "seedFailure": "runtime",
+      "status": "pass",
+      "reason": "ok",
+      "ms": 2275,
+      "diagnostics": {
+        "seed": {
+          "runtime": {
+            "kind": "TypeError",
+            "line": 52,
+            "column": 60
+          },
+          "oracle": {
+            "kind": "AssertionError",
+            "source": "long.mjs:85"
+          }
+        }
+      },
+      "context": [
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 2281,
+            "output": 438,
+            "cached": 2048
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 187
+        }
+      ]
+    }
+  ],
+  "browser": "156.0.8078.4",
+  "summary": {
+    "total": 6,
+    "valid": 6,
+    "pass": 5,
+    "fail": 1,
+    "error": 0,
+    "passRate": 0.8333333333333334,
+    "firstPassRate": 0.8333333333333334,
+    "repairRate": 0,
+    "p50Ms": 6086,
+    "p95Ms": 49567,
+    "input": 102966,
+    "output": 35082,
+    "byCase": {
+      "meditation": {
+        "total": 1,
+        "valid": 1,
+        "pass": 1,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 15397,
+        "p95Ms": 15397,
+        "input": 2068,
+        "output": 3158
+      },
+      "ledger": {
+        "total": 1,
+        "valid": 1,
+        "pass": 1,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 10809,
+        "p95Ms": 10809,
+        "input": 2109,
+        "output": 4844
+      },
+      "spreadsheet": {
+        "total": 1,
+        "valid": 1,
+        "pass": 1,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 6086,
+        "p95Ms": 6086,
+        "input": 2129,
+        "output": 2620
+      },
+      "vision": {
+        "total": 1,
+        "valid": 1,
+        "pass": 0,
+        "fail": 1,
+        "error": 0,
+        "passRate": 0,
+        "firstPassRate": 0,
+        "repairRate": 0,
+        "p50Ms": 5590,
+        "p95Ms": 5590,
+        "input": 2341,
+        "output": 1983
+      },
+      "memory": {
+        "total": 1,
+        "valid": 1,
+        "pass": 1,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 49567,
+        "p95Ms": 49567,
+        "input": 92038,
+        "output": 22039
+      },
+      "repair": {
+        "total": 1,
+        "valid": 1,
+        "pass": 1,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 2275,
+        "p95Ms": 2275,
+        "input": 2281,
+        "output": 438
+      }
+    }
+  }
+}

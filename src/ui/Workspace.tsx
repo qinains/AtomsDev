@@ -6,7 +6,8 @@ import {
 import type { AgentEvent, AppProps } from '../contract'
 import { Preview } from '../preview'
 import { Sources } from './Sources'
-import { Composer, when } from './Composer'
+import { Composer } from './Composer'
+import { versionsOf, when } from './projectInfo'
 import { Mark } from './Art'
 import { ExpoStage } from './ExpoStage'
 import { GoalReport, goalHeading } from './GoalReport'
@@ -54,7 +55,7 @@ function Conversation({app,inspect,chat}: {app:AppProps;inspect:()=>void;chat:bo
   const [limit,setLimit]=useState(turnBatch)
   const anchor=useRef<number|null>(null)
   const { current, project, run, budget, pausedGoal, goalSuggestion, restore } = app
-  const versions=project?.versions??[]
+  const versions=versionsOf(project)
   const start=Math.max(0,versions.length-limit)
   function showEarlier() {
     const el=log.current!
@@ -71,8 +72,9 @@ function Conversation({app,inspect,chat}: {app:AppProps;inspect:()=>void;chat:bo
   },[limit])
   useEffect(()=>{
     follow.current=!goalSuggestion
-    if(goalSuggestion) log.current?.querySelector('.goal-intake')?.scrollIntoView({block:'start'})
-    else if(log.current) log.current.scrollTop=log.current.scrollHeight
+    const el=log.current
+    if(goalSuggestion) el?.querySelector('.goal-intake')?.scrollIntoView({block:'start'})
+    else el?.scrollTo(0,el.scrollHeight)
   },[current?.id, run?.prompt, pausedGoal,goalSuggestion,budget])
   useEffect(()=>{
     if(log.current && follow.current) log.current.scrollTop=log.current.scrollHeight
