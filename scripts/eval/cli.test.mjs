@@ -13,6 +13,7 @@ test('CLI is free by default, will not overwrite a baseline, and offline compari
   assert.match(cli().stdout,/No paid calls/)
   assert.match(cli('--save-candidates').stdout,/No paid calls/)
   assert.match(cli('--suite','product').stdout,/15 agent tasks/)
+  assert.match(cli('--suite','context','--repeat','3').stdout,/3 agent tasks/)
   assert.match(cli('--suite','product','--case','memory').stdout,/10 agent tasks/)
   assert.match(cli('--suite','product','--repair').stdout,/21 agent tasks/)
   assert.match(cli('--suite','product','--live','--out','large','--max-tasks','14').stderr,/exceeds/)

@@ -36,20 +36,21 @@ function diff() {
 async function evaluate() {
   const repeats=Number(flags.repeat)
   if(positionals.length || !Number.isInteger(repeats) || repeats<1 || repeats>5) throw Error('Use --repeat 1..5')
-  if(!['smoke','product'].includes(flags.suite)) throw Error('Unknown suite: use smoke or product')
+  if(!['smoke','product','context'].includes(flags.suite)) throw Error('Unknown suite: use smoke, product or context')
   const product=flags.suite==='product'
+  const autonomy=flags.suite==='context'
   const tasks=product ? [
     ...(await import('./product.mjs')).productCases,
     ...(await import('./media.mjs')).mediaCases,
     ...(await import('./long.mjs')).longCases,
-  ] : smoke
+  ] : autonomy ? (await import('./context.mjs')).contextCases : smoke
   const cases=tasks.filter(t=>flags.case===undefined || flags.case===t.id)
   if(!cases.length) throw Error('Unknown case: choose '+tasks.map(t=>t.id).join(', '))
   const limit=repeats*cases.reduce((n,c)=>n+prompts(c).length+Number(flags.repair),0)
   const cap=Number(flags['max-tasks'])
   console.log(flags.suite,cases.map(t=>t.id).join(', '),'up to '+limit+' agent tasks')
   if(!flags.live) {
-    console.log('No paid calls. Use npm run eval:ai -- --live --out baseline [--suite product] [--case ID] [--repeat 3] [--provider ID] [--repair] [--evidence] [--save-candidates]')
+    console.log('No paid calls. Use npm run eval:ai -- --live --out baseline [--suite product|context] [--case ID] [--repeat 3] [--provider ID] [--repair] [--evidence] [--save-candidates]')
     return
   }
   if(!Number.isSafeInteger(cap) || limit>cap) throw Error('Planned usage exceeds --max-tasks '+cap)
@@ -63,7 +64,7 @@ async function evaluate() {
   if(cases.some(t=>t.vision) && !connection.vision) throw Error('This suite requires a vision-enabled provider')
   const plugins=catalog(process.env.ENABLED_PLUGINS)
   const hash=createHash('sha256')
-  const sources=product?['product.mjs','media.mjs','long.mjs']:['cases.mjs']
+  const sources=product?['product.mjs','media.mjs','long.mjs']:autonomy?['context.mjs','diagnose.mjs']:['cases.mjs']
   for(const name of [...sources,'runner.mjs']) hash.update(readFileSync(new URL(name,import.meta.url)))
   const ids=cases.map(t=>t.id)
   const suite=hash.update(JSON.stringify({ids,repair:flags.repair})).digest('hex')
@@ -91,7 +92,7 @@ async function evaluate() {
           const attachments=await task.attachments?.(browser,capture('reference'))
           if(attachments && !validAttachments(attachments)) throw Error('Invalid evaluation fixtures')
           row=await evaluateCase(task,trial,{
-            run:(input,emit)=>observeContext(context, record=>generate({...input,...connection},event=>{
+            run:(input,emit)=>observeContext(context, record=>generate({...input,...(!input.state && task.baseline),...connection},event=>{
               record(event)
               emit(event)
             },{tools:plugins.tools})),
@@ -108,6 +109,10 @@ async function evaluate() {
           })
         } catch {
           row={id:task.id,trial,status:'error',reason:'fixture',turns:0,ms:0,input:null,output:null,repairs:0}
+        }
+        if(row.status==='pass' && task.accept && !task.accept(context)) {
+          row.status='fail'
+          row.reason='no_retrieval'
         }
         if(Object.keys(diagnostics).length) row.diagnostics=diagnostics
         if(context.length) row.context=context

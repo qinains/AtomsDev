@@ -68,7 +68,7 @@ export async function generate(input: AgentInput, notify: Emit, plugins: AgentPl
   const history = new WorkingHistory(input.state, emit)
   const workspace: Workspace = { files: { ...input.files }, history, emit, signal }
   const registry = new Map<string, ToolPlugin>()
-  const builtins = toolsFor(runtime)
+  const builtins = toolsFor(runtime, history.priorTurnIds)
   const extensions = plugins.tools ?? []
   const available = planOnly ? planner.tools(input.attachments, builtins)
     : [...builtins, ...(runtime === 'app' ? extensions : extensions.flatMap(tool => tool[runtime] ?? []))]

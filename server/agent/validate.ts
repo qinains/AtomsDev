@@ -59,15 +59,24 @@ export function validate(files: Files, target = inferTarget(files)) {
   }
   if (!files['index.html']?.trim()) throw new Error('Missing index.html')
   const pending = parse(files['index.html']).childNodes.filter(dom.isElementNode)
+    .map(element => ({ element, suppressed: false, concealed: false }))
   let hasBody = false
   let needsHandler = false
   const globals = new Map<string, boolean>()
   let hasLogic = files['app.js'] ? syntaxCheck(files['app.js'], 'app.js', globals) : false
   while (pending.length) {
-    const element = pending.pop()!
+    const entry = pending.pop()!
+    const { element } = entry
     const name = element.tagName
     const attr = (key: string) => element.attrs.find(a => a.name === key)?.value ?? ''
     const src = attr('src')
+    const suppressed = entry.suppressed || attr('aria-hidden').trim().toLowerCase() === 'true'
+    const concealed = entry.concealed || element.attrs.some(a => a.name === 'hidden' || a.name === 'inert') ||
+      /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(attr('style'))
+    const role = attr('role').trim().toLowerCase()
+    if (suppressed && !concealed && ['status', 'timer', 'alert', 'log', 'meter', 'progressbar'].includes(role)) {
+      throw new Error('role=' + role + ' is inside aria-hidden. Hide only decorative graphics, not the live value or its ancestors.')
+    }
     for (const { name: key, value } of element.attrs) {
       if (/^on[a-z]+$/.test(key) && value && syntaxCheck(value, 'index.html ' + key)) hasLogic = true
     }
@@ -98,7 +107,7 @@ export function validate(files: Files, target = inferTarget(files)) {
       const url = src || attr('href')
       if (url && !/^(data:|blob:|#)/i.test(url)) throw new Error('Replace external media with inline SVG or data URI')
     }
-    for (const child of element.childNodes) if (dom.isElementNode(child)) pending.push(child)
+    for (const child of element.childNodes) if (dom.isElementNode(child)) pending.push({ element: child, suppressed, concealed })
   }
   if (!hasBody && !hasLogic) throw new Error('Provide visible HTML in the body')
   if (needsHandler && !hasLogic) throw new Error('Buttons have no JS. Add app.js with working event handlers for the existing controls. Form handlers must prevent default submission.')

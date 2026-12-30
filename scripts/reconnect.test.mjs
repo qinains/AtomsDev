@@ -30,6 +30,8 @@ test('reconnect discards partial packet, ignores heartbeats and uses the next ev
   assert.deepEqual(calls.map(c=>c.method),['POST','GET'])
   assert.deepEqual(calls[1],{id:calls[0].id,method:'GET',cursor:'1'})
   assert.equal(await page.locator('.checkpoint').count(),1)
+  await page.locator('.turn .steps summary').click()
+  await page.getByText('原始片段',{exact:false}).first().waitFor()
   assert.equal(await page.getByText('原始片段',{exact:false}).count(),1)
 })
 

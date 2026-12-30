@@ -79,8 +79,12 @@ export class WorkingHistory {
     this.emit = emit
   }
 
+  get priorTurnIds() {
+    return this.turns.map(t => t.id)
+  }
+
   private ids() {
-    return [...this.turns.map(t => t.id), ...this.batches.keys()]
+    return [...this.priorTurnIds, ...this.batches.keys()]
   }
 
   messages(system: string, current: string, request = current): Message[] {
@@ -90,7 +94,7 @@ export class WorkingHistory {
       if (!keep.includes(turn.id)) continue
       rows.push({ role: 'user', content: turn.request }, { role: 'assistant', content: turn.reply })
     }
-    const meta = { priorTurnIds: this.turns.map(t => t.id), activeIds: keep, memory: note }
+    const meta = { priorTurnIds: this.priorTurnIds, activeIds: keep, memory: note }
     // Scan the user's own prompt only, never attachments, old notes or tool text.
     const refs = references(request)
     const recalled = []
@@ -130,7 +134,7 @@ export class WorkingHistory {
   }
 
   select(keep: unknown, note: unknown, action: 'memory' | 'reset_edit' | 'edit' = 'edit') {
-    const allowed = action === 'memory' ? this.turns.map(t => t.id) : this.ids()
+    const allowed = action === 'memory' ? this.priorTurnIds : this.ids()
     if (keep !== undefined && !ordered(keep, allowed)) throw new Error('Use increasing original IDs from ' + allowed.join(','))
     if (note !== undefined && (typeof note !== 'string' || note.length > 1200)) throw new Error('Use a note under 1200 characters')
     this.pending ??= this.view

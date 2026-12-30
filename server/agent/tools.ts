@@ -79,14 +79,19 @@ function patch(files: Files, changes: unknown, paths: string[]) {
   return draft
 }
 
-const saveProject = (target: 'app' | 'expo' | 'react'): ToolPlugin => ({
+const saveProject = (target: 'app' | 'expo' | 'react', priorIds: number[]): ToolPlugin => ({
   name: 'save_project',
   description: 'Finish with ONE atomic batch. Choose prior turn IDs to keep for later and summarize constraints. Each change writes a file or replaces one unique exact find substring. Preserve other files.',
   parameters: {
     type: 'object',
     properties: {
       plan: { type: 'array', items: text, description: 'First field. 2-4 very short implementation milestones.' },
-      keep, note,
+      keep: {
+        type: 'array', maxItems: priorIds.length,
+        items: priorIds.length ? { type: 'integer', enum: priorIds } : { type: 'integer' },
+        description: 'Select only relevant priorTurnIds, in increasing order. Exclude current request and tools. Use [] if none.',
+      },
+      note,
       changes: {
         type: 'array',
         items: {
@@ -129,6 +134,6 @@ const saveProject = (target: 'app' | 'expo' | 'react'): ToolPlugin => ({
   },
 })
 
-export const toolsFor = (target: 'app' | 'expo' | 'react'): readonly ToolPlugin[] =>
-  [contextHistory, readFiles(pathsFor(target)), saveProject(target)]
+export const toolsFor = (target: 'app' | 'expo' | 'react', priorIds: number[] = []): readonly ToolPlugin[] =>
+  [contextHistory, readFiles(pathsFor(target)), saveProject(target, priorIds)]
 export const coreTools = toolsFor('app')

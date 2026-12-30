@@ -3,13 +3,14 @@ import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { checkSize } from '../../server/agent/validate.ts'
 import { cases } from './cases.mjs'
+import { contextCases } from './context.mjs'
 import { longCases } from './long.mjs'
 import { mediaCases } from './media.mjs'
 import { productCases } from './product.mjs'
 import { diagnose } from './diagnose.mjs'
 
 async function replay([report, id, trial = '1', stage = 'initial', extra]) {
-  const task = [...cases, ...longCases, ...mediaCases, ...productCases].find(item => item.id === id)
+  const task = [...cases, ...longCases, ...mediaCases, ...productCases, ...contextCases].find(item => item.id === id)
   if (!task || !/^[a-zA-Z0-9_-]{1,60}$/.test(report ?? '') || !/^[1-5]$/.test(trial) ||
       !['seed', 'initial', 'repaired'].includes(stage) || extra !== undefined) return 'arguments'
 

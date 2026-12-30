@@ -36,7 +36,7 @@ function oracle(error) {
     : error.name === 'TimeoutError' ? 'TimeoutError'
     : error.message?.includes('strict mode violation') ? 'strict' : 'Error'
   // The outermost oracle frame identifies the specific step, not a shared helper.
-  const frames = error.stack?.matchAll(/^\s+at [^\n]*[\\/]scripts[\\/]eval[\\/](cases|product|media|long)\.mjs:(\d{1,6}):\d+\)?$/gm)
+  const frames = error.stack?.matchAll(/^\s+at [^\n]*[\\/]scripts[\\/]eval[\\/](cases|product|media|long|context)\.mjs:(\d{1,6}):\d+\)?$/gm)
   const step = frames && [...frames].at(-1)
   return step ? { kind, source: step[1] + '.mjs:' + Number(step[2]) } : { kind }
 }

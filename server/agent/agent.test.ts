@@ -78,6 +78,20 @@ test('only explicit prompt references temporarily recall folded turns, not plans
   assert.equal(fixture.events.filter(e => e.type === 'context' && e.action === 'recall').length, 1)
 })
 
+test('save selection schema exposes only archived IDs, never the temporary tool batch or the next ID', async () => {
+  const fixture = script(batch(call('context_history', { action: 'list' })), complete)
+  const state = {
+    turns: [4, 7].map(id => ({ id, request: 'original ' + id, reply: 'saved' })),
+    keep: [7], note: '',
+  }
+  await generate({ ...input, state }, fixture.emit, fixture)
+  for (const { tools } of fixture.requests) {
+    const schema = (name: string) => JSON.parse(JSON.stringify(tools.find(t => t.name === name)!.parameters))
+    assert.deepEqual(schema('save_project').properties.keep.items.enum, [4, 7])
+    assert.equal(schema('context_history').properties.keep.items.enum, undefined)
+  }
+})
+
 test('browser edits preserve UI contracts and isolate script initialization', async () => {
   for (const target of ['web', 'app'] as const) {
     const fixture = script(complete)

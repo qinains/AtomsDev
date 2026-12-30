@@ -43,6 +43,15 @@ test('non-executable MIME strings and invalid inline handlers cannot satisfy but
   check('<button>Run</button><script type="TEXT/JAVASCRIPT">document.onclick = function(){}</script>')
 })
 
+test('reported values must stay accessible even when grouped with decorative graphics', () => {
+  const value = '<span role="timer" aria-label="剩余时间">01:00</span>'
+  assert.throws(() => check('<div aria-hidden="true"><div>' + value + '</div></div>'), /aria-hidden/)
+  assert.throws(() => check('<div aria-hidden="TRUE" role="status">Ready</div>'), /aria-hidden/)
+  check('<div aria-hidden="true"><svg></svg></div>' + value)
+  check('<div hidden aria-hidden="true">' + value + '</div>')
+  check('<div aria-hidden="false">' + value + '</div>')
+})
+
 test('classic scripts share globals but not handler or function locals', () => {
   const html = '<button onclick="const clock=0">Go</button><script>let clock=0</script>'
   for (const script of ['const clock=1', 'function clock(){}', 'class clock {}', 'var clock=1']) {
