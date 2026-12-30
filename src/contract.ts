@@ -1,4 +1,4 @@
-import type { AgentEvent, Attachment, Files } from '../shared'
+import type { AgentEvent, Attachment, Files, Target } from '../shared'
 export type {AgentEvent, Attachment, Files}
 export interface Version {
   id:string
@@ -19,8 +19,8 @@ export interface Project {
 }
 export interface AppProps {
   mode:'build'|'plan'
-  target:'web'|'app'
-  setTarget:(target:'web'|'app')=>void
+  target:Target
+  setTarget:(target:Target)=>void
   setMode:(mode:'build'|'plan')=>void
   defaultProvider:string
   proposal?:string

@@ -206,7 +206,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
           ? {...prev,text:prev.text+event.text}
           : {...prev,events:[...prev.events,event]}))
       },{id:row.runId!,resume,providerId:row.runProviderId,attachments:row.pendingAttachments,
-        mode:row.runMode==='plan'?'plan':undefined,plan:row.proposal,target:row.target==='web'?'web':undefined})
+        mode:row.runMode==='plan'?'plan':undefined,plan:row.proposal,target:row.target==='app'?undefined:row.target})
       controller.signal.throwIfAborted()
       if(row.runMode==='plan') {
         if(!result.proposal) throw Error('未获得可用计划，请重新规划。')

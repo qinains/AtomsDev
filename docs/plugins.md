@@ -27,6 +27,14 @@
 
 在本地 `.env` 添加 `ENABLED_PLUGINS=search_files`，重启服务，刷新页面。能力清单中只会有一个扩展工具，模型请求中的扩展也同步减少；三个内置工具不变。设为空字符串表示关闭全部扩展，移除配置则加载全部已注册扩展。拼写错误会阻止启动，避免静默回退。
 
+## 扩展 React 和 Expo
+
+- **生成目标**：[screens](../shared.ts) 定义 TSX 入口。UI 在 [targetOptions](../src/ui/composerPlugins.ts) 注册按钮，Agent 根据目标选择提示、工具、[文件范围和检查器](../server/agent/validate.ts)，计划阶段只读。构建插件只有显式提供 `react` 或 `expo` 变体才会对相应工程开放。例：[搜索插件](../server/agent/plugins/search-files.ts) 复用查询算法、单独限定路径；HTML 结构工具则不会出现在 TSX 项目里。
+- **组件与依赖**：[uiModules](../shared/react.ts) 允许 Button、Card、Input、Badge、Tabs 五组 shadcn 风格组件和选定的 Lucide 图标；[nativeExports](../shared/expo.ts) 允许一组 React Native 核心组件与 API。列表同时用于提示、静态导入校验和预览模块映射。未接入第三方平台 SDK、任意 URL 导入、原生扩展或动态安装。
+- **渲染与导出**：[TSX 渲染器](../src/preview/tsx.ts) 按需加载预编译依赖；[Vite 插件](../scripts/preview-runtime.ts) 不接收模型输入。ZIP 内合并对应的 [Web](../templates/react) 或 [Expo](../templates/expo) 工程和模型生成的入口；独立 HTML 复用相同预览器。项目名称、需求、上下文与 API Key 不会被模板自动插入源码。
+
+例如增加一个 React 的 Label 组件：在 `templates/react/src/components/ui/label.tsx` 实现并具名导出 `Label`，在 `uiModules` 中增加 `'@/components/ui/label':['Label']`。如果依赖新包，应将它安装到 `templates/react` 工作区并更新锁文件。重新构建工作台，用[浏览器用例](../scripts/react.test.mjs)验证输入框的标签关联、离线交互与 ZIP 文件清单，最后在导出的工程中运行类型检查和构建。不要在服务端运行生成代码。
+
 ## 实现一个统计文件数的插件
 
 先在 [catalog.test.ts](../server/plugins/catalog.test.ts) 看可运行的契约测试，执行 `npx tsx --test server/plugins/catalog.test.ts`。然后新建 `server/plugins/count.ts`：

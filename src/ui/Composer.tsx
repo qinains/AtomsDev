@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowUp, BrainCircuit, ChevronDown, ClipboardList, Globe2, Hammer, Layers3, PanelsTopLeft, Plus, RotateCcw, Square, WifiOff, X } from 'lucide-react'
+import { ArrowUp, BrainCircuit, ChevronDown, ClipboardList, Hammer, Layers3, Plus, RotateCcw, Square, WifiOff, X } from 'lucide-react'
 import type { AppProps } from '../contract'
 import { PlanReview } from '../PlanReview'
 import { ComposerMenu, type MenuAnchor } from './ComposerMenu'
+import { targetIds, targetOptions } from './composerPlugins'
 import { useAttachments } from './Attachments'
 
 export function when(timestamp: number) {
@@ -52,6 +53,7 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
   useTabDraft(app)
   const [menu,open]=useState<MenuAnchor|null>(null)
   const planning=app.mode==='plan'
+  const target=targetOptions[app.target]??targetOptions.app
   const profiles=app.providers.filter(provider=>provider.model===model)
   const label=profiles.length>1 ? profiles.find(provider=>provider.id===app.providerId)?.label : model
   const online=useSyncExternalStore(networkStatus,()=>navigator.onLine)
@@ -66,7 +68,7 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
     <form className={'composer'+(project?' compact':'')} {...attachments.handlers} onSubmit={e=>{e.preventDefault(); send()}}>
       <textarea id="idea" aria-label={project?'修改需求':'应用需求'} rows={3}
         maxLength={4000} value={draft} onChange={e=>setDraft(e.target.value)}
-        placeholder={planning?'描述目标和约束，先生成计划…':project?(current?'描述你想要的修改…':'描述你想要的应用…'):app.target==='web'?'描述网站的主题、页面和风格…':'描述你想构建的应用、功能和风格…'}
+        placeholder={planning?'描述目标和约束，先生成计划…':current?'描述你想要的修改…':target.hint}
         onKeyDown={e=>{
           if (e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229) {
             e.preventDefault()
@@ -74,14 +76,18 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
           }
         }}/>
       {attachments.tray}
+      {!project && app.target!=='app' && <small className="stack-caption" aria-live="polite">{target.stack}</small>}
       <div className="compose-controls">
         {attachments.input}
         <button type="button" className="icon tools-trigger" title="更多工具" aria-label="更多工具"
           aria-haspopup="dialog" aria-expanded={menu?.kind==='tools'} disabled={Boolean(run)}
           onClick={e=>open({kind:'tools',button:e.currentTarget})}><Plus/></button>
         {!project && <div role="group" aria-label="创建类型" className="target-switch">
-          <button type="button" title="以展示内容为主的网站" aria-pressed={app.target==='web'} disabled={Boolean(run)} onClick={()=>app.setTarget('web')}><Globe2 size={14}/>Web</button>
-          <button type="button" title="以交互功能为主的应用" aria-pressed={app.target==='app'} disabled={Boolean(run)} onClick={()=>app.setTarget('app')}><PanelsTopLeft size={14}/>应用</button>
+          {targetIds.map(id=>{
+            const {title,label,icon:Icon,stack}=targetOptions[id]
+            return <button key={id} type="button" title={title} aria-description={stack} aria-pressed={app.target===id}
+              disabled={Boolean(run)} onClick={()=>app.setTarget(id)}><Icon size={14}/>{label}</button>
+          })}
         </div>}
         {project && inspect && <button type="button" className="icon usage-button" title="上下文详情" aria-label="上下文详情" onClick={inspect}>
           <Layers3/>{last && last.type==='usage' ? last.input.toLocaleString('en-US') : null}

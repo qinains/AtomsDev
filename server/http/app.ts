@@ -1,6 +1,6 @@
 import {createServer,type IncomingMessage,type ServerResponse} from 'node:http'
 import {readFile} from 'node:fs/promises'
-import type {AgentEvent,AgentInput,AgentResult} from '../../shared.js'
+import {screenIds,type AgentEvent,type AgentInput,type AgentResult} from '../../shared.js'
 import {checkSize} from '../agent/validate.js'
 import {AgentError} from '../agent/errors.js'
 import type {ProviderRegistry} from '../providers.js'
@@ -37,11 +37,11 @@ async function readInput(req:IncomingMessage) {
   const {attachments=[],...payload} = await body(req,2*1024*1024)
   if(Buffer.byteLength(JSON.stringify(payload))>maxBytes || !validAttachments(attachments)) return null
   const {prompt,files={},state,providerId,mode='build',target='app',plan} = payload
-  if((mode!=='plan' && mode!=='build') || (target!=='web' && target!=='app')) return null
+  if((mode!=='plan' && mode!=='build') || !['web','app',...screenIds].includes(target)) return null
   if(plan!==undefined && (mode==='plan'||typeof plan!=='string'||!plan.trim()||plan.length>2000)) return null
   if (typeof prompt!=='string' || !prompt.trim() || prompt.length>4000 ||
     !files || typeof files!=='object' || Array.isArray(files)) return null
-  checkSize(files)
+  checkSize(files,target)
   return {prompt:prompt.trim(),files,state,providerId,attachments,mode,target,plan}
 }
 

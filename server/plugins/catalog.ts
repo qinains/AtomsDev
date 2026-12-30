@@ -1,4 +1,4 @@
-import type {ToolInfo} from '../../shared.js'
+import {screenIds,type ToolInfo} from '../../shared.js'
 import {coreTools,type ToolPlugin} from '../agent/tools.js'
 import {searchFiles} from '../agent/plugins/search-files.js'
 import {inspectStructure} from './structure.js'
@@ -26,7 +26,8 @@ export function catalog(allow?:string,additional:Extension[]=[]){
     seen.add(name)
     if(enabled && !enabled.delete(name)) continue
     tools.push(tool)
-    manifest.push({name,label,plugin:true})
+    const tsx=screenIds.filter(id=>tool[id])
+    manifest.push({name,label,plugin:true,...(tsx.length?{tsx}:{})})
   }
   if(enabled?.size) throw Error('Unknown extension: '+[...enabled].join(', '))
   return {tools,manifest}

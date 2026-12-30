@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react'
 import {commit,type Entry} from './store'
 import type {SharedProps,ShareLink,Version} from './contract'
 import Shared from './ui/Shared'
+import {inferTarget} from '../shared'
 
 export type OwnerLink = ShareLink & { owner:string }
 export const activeLinks = (project:Entry|null) => (project?.links??[]).filter(link=>link.expiresAt>Date.now())
@@ -38,6 +39,7 @@ export function Viewer({id}:{id:string}) {
     const version:Version={id:versionId,files:snapshot.files,createdAt,state:null,
       prompt:'从分享创建副本',reply:'已复制应用代码，可以继续描述你想要的修改。',events:[]}
     await commit(projectId,undefined,{id:projectId,name:(snapshot.name+' · 副本').slice(0,80),
+      target:inferTarget(snapshot.files),
       updatedAt:createdAt,versions:[version],currentId:versionId})
     location.assign('/#'+projectId)
   }

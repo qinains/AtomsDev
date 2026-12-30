@@ -1,7 +1,7 @@
 import type { Files } from '../../shared.js'
 import type { WorkingHistory } from './history.js'
 import { parsePlan, type Definition, type Emit } from './provider.js'
-import { checkSize, paths, validate } from './validate.js'
+import { checkSize, pathsFor, validate } from './validate.js'
 
 export interface Workspace {
   files: Files
@@ -12,11 +12,13 @@ export interface Workspace {
 }
 
 export interface ToolPlugin extends Definition {
+  // HTML plugins must explicitly provide a compatible variant for other runtimes.
+  expo?: ToolPlugin
+  react?: ToolPlugin
   run(args: Record<string, unknown>, workspace: Workspace): string | Promise<string>
 }
 
 const text = { type: 'string' }
-const path = { ...text, enum: paths }
 const keep = { type: 'array', items: { type: 'integer' }, description: 'Original IDs to retain, strictly increasing.' }
 const note = { ...text, description: 'New short memory of product decisions and user constraints, not private reasoning.' }
 
@@ -34,12 +36,12 @@ const contextHistory: ToolPlugin = {
   run(args, { history }) { return history.manage(args) },
 }
 
-const readFiles: ToolPlugin = {
+const readFiles = (paths: string[]): ToolPlugin => ({
   name: 'read_files',
   description: 'Read one or more files of the current draft. Optional offset is a character index into one file.',
   parameters: {
     type: 'object',
-    properties: { paths: { type: 'array', items: path }, offset: { type: 'integer' } },
+    properties: { paths: { type: 'array', items: { ...text, enum: paths } }, offset: { type: 'integer' } },
     required: ['paths'],
   },
   run(args, { files, emit }) {
@@ -54,9 +56,9 @@ const readFiles: ToolPlugin = {
         { path, source: source.slice(offset, offset + limit), nextOffset: source.length > offset + limit ? offset + limit : undefined }
     }))
   },
-}
+})
 
-function patch(files: Files, changes: unknown) {
+function patch(files: Files, changes: unknown, paths: string[]) {
   if (!Array.isArray(changes) || !changes.length || changes.length > 32) throw new Error('Provide 1 to 32 changes')
   const draft = { ...files }
   for (const change of changes) {
@@ -76,7 +78,7 @@ function patch(files: Files, changes: unknown) {
   return draft
 }
 
-const saveProject: ToolPlugin = {
+const saveProject = (target: 'app' | 'expo' | 'react'): ToolPlugin => ({
   name: 'save_project',
   description: 'Finish with ONE atomic batch. Choose prior turn IDs to keep for later and summarize constraints. Each change writes a file or replaces one unique exact find substring. Preserve other files.',
   parameters: {
@@ -88,7 +90,7 @@ const saveProject: ToolPlugin = {
         type: 'array',
         items: {
           type: 'object',
-          properties: { path, find: { ...text, description: 'Omit to write a whole file.' }, content: text },
+          properties: { path: { ...text, enum: pathsFor(target) }, find: { ...text, description: 'Omit to write a whole file.' }, content: text },
           required: ['path', 'content'],
         },
       },
@@ -98,20 +100,22 @@ const saveProject: ToolPlugin = {
   },
   run(args, workspace) {
     const { emit, history } = workspace
+    const paths = pathsFor(target)
     const tasks = parsePlan(args.plan)
     if (tasks.length) emit({ type: 'plan', tasks })
-    const draft = patch(workspace.files, args.changes)
+    const draft = patch(workspace.files, args.changes, paths)
     const modified = paths.filter(path => draft[path] !== workspace.files[path])
     if (modified.length) emit({ type: 'tool', name: 'save_project', detail: modified.join(', ') })
     workspace.files = draft
-    emit({ type: 'status', text: '正在检查页面结构与脚本语法' })
+    const check = { app: '页面结构与脚本语法', expo: 'Expo TSX 组件与依赖', react: 'React TSX 组件与依赖' }[target]
+    emit({ type: 'status', text: '正在检查' + check })
     try {
-      validate(draft)
+      validate(draft, target)
     } catch (error) {
       emit({ type: 'status', text: '发现代码问题，正在修复草稿' })
       throw new Error('Draft updated but invalid. Fix the draft via save_project: ' + (error as Error).message)
     }
-    emit({ type: 'tool', name: 'validate_project', detail: '页面结构与脚本语法检查通过' })
+    emit({ type: 'tool', name: 'validate_project', detail: check + '检查通过' })
     try {
       history.select(args.keep, args.note, true)
     } catch {
@@ -122,6 +126,8 @@ const saveProject: ToolPlugin = {
       ? args.reply.trim().slice(0, 800) : '应用已更新，可在预览区体验。'
     return 'Saved'
   },
-}
+})
 
-export const coreTools: readonly ToolPlugin[] = [contextHistory, readFiles, saveProject]
+export const toolsFor = (target: 'app' | 'expo' | 'react'): readonly ToolPlugin[] =>
+  [contextHistory, readFiles(pathsFor(target)), saveProject(target)]
+export const coreTools = toolsFor('app')

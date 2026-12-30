@@ -1,11 +1,11 @@
 import type { ToolPlugin } from '../tools.js'
-import { paths } from '../validate.js'
+import { pathsFor } from '../validate.js'
 
 const perFile = 5
 const margin = 96
 
 // Offsets are JS string indices, the same units read_files accepts.
-export const searchFiles: ToolPlugin = {
+const search = (paths: string[]): ToolPlugin => ({
   name: 'search_files',
   description: 'For targeted revisions, locate exact case-sensitive text in the current files before reading a whole file. Returns up to 5 excerpts per file with UTF-16 offsets; continue via path + offset using nextOffset.',
   parameters: {
@@ -44,4 +44,8 @@ export const searchFiles: ToolPlugin = {
     emit({ type: 'tool', name: 'search_files', detail: '找到 ' + results.length + ' 个文件，返回 ' + count + ' 个片段' })
     return JSON.stringify(results)
   },
+})
+
+export const searchFiles: ToolPlugin = {
+  ...search(pathsFor('app')), expo: search(pathsFor('expo')), react: search(pathsFor('react')),
 }

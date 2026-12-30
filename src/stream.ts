@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentResult, Attachment } from '../shared'
+import type { AgentEvent, AgentResult, Attachment, Target } from '../shared'
 import type { Version } from './contract'
 
 type Packet = AgentEvent | {type:'done'; result:AgentResult} | {type:'error'; message:string}
@@ -24,7 +24,7 @@ function delay(ms:number,signal:AbortSignal) {
 
 interface RunOptions {
   id:string; resume:boolean; providerId?:string; attachments?:Attachment[]
-  mode?:'build'|'plan'; target?:'web'|'app'; plan?:string
+  mode?:'build'|'plan'; target?:Target; plan?:string
 }
 
 export async function generate(prompt:string, base:Version|null, signal:AbortSignal,

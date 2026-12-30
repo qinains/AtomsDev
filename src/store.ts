@@ -3,7 +3,7 @@ import type {OwnerLink} from './share'
 
 export type Entry = Project & {
   pending?:string; pendingAttachments?:Attachment[]; runId?:string; runProviderId?:string
-  runMode?:'build'|'plan'; proposal?:string; target?:'web'|'app'
+  runMode?:'build'|'plan'; proposal?:string; target?:import('../shared').Target
   links?:OwnerLink[]; renamed?:boolean
 }
 

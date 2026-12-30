@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "AtomsDev App",
+    "slug": "atomsdev-app",
+    "scheme": "atomsdevapp",
+    "plugins": ["expo-router"],
+    "web": { "bundler": "metro" }
+  }
+}

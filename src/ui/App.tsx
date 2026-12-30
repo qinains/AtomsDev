@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowRight, ArrowUpRight, Boxes, Check, ChevronDown, ChevronLeft,
-  CircleHelp, Clock3, Download, FileCode2, FolderOpen, History, Layers3, Loader,
-  MessageSquareText, PencilLine, Plus, Search, Share2, Trash2,
+  CircleHelp, Clock3, CodeXml, Download, FileCode2, FolderOpen, History, Layers3, Loader,
+  MessageSquareText, PencilLine, Plus, Search, Share2, Smartphone, Trash2,
 } from 'lucide-react'
 import type { AgentEvent, AppProps, Project } from '../contract'
 import { Preview, downloadProject, renderers } from '../preview'
 import { DashboardArt, FocusArt, Mark, Sculpture, TravelArt } from './Art'
 import { Workspace } from './Workspace'
 import { Composer, when } from './Composer'
+import { targetOptions } from './composerPlugins'
 import { Overlay } from './Overlay'
 import { SharePanel } from './SharePanel'
 import '@fontsource-variable/manrope'
@@ -148,7 +149,8 @@ function WorkingMemory({state}: {state:unknown}) {
 }
 
 function Extensions({app}:{app:AppProps}) {
-  const tools=app.tools ?? []
+  const {target}=app
+  const tools=(app.tools ?? []).filter(tool=>!tool.plugin || target==='web' || target==='app' || tool.tsx?.includes(target))
   const active=app.providers?.find(p=>p.id===app.providerId)
   return <details className="extensions" onToggle={e=>{
     if (e.currentTarget.open) e.currentTarget.scrollIntoView({block:'nearest'})
@@ -160,6 +162,7 @@ function Extensions({app}:{app:AppProps}) {
     <dl>
       {active && <div><dt>配置</dt><dd>{active.label}</dd></div>}
       <div><dt>模型</dt><dd>{app.model}</dd></div>
+      <div><dt>创建类型</dt><dd>{targetOptions[app.target]?.title}</dd></div>
       <div><dt>渲染器</dt><dd>{renderers.map(renderer=><code key={renderer.id}>{renderer.id}</code>)}</dd></div>
     </dl>
     <ul aria-label="已注册工具">
@@ -210,6 +213,14 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
       <p>从「+」菜单添加目标、模板、主题或附件。也可以拖放文件或粘贴图片。最多 4 份，含 2 张图片，每份不超过 10 MiB。单份文档最多保留 12,000 字符，合计不超过 24,000 字符。发送前点击附件核对内容。</p>
       <h3><Layers3/>预览并持续修改</h3>
       <p>在右侧操作生成的应用，通过对话继续调整。每次成功构建会保存一个版本，可随时恢复、下载源码。</p>
+      {renderers.some(r=>r.id==='react') && <>
+        <h3><CodeXml/>选择网页技术栈</h3>
+        <p>Web 适合轻量 HTML 展示网站，「应用」适合交互式网页。React 生成 src/App.tsx 组件，项目使用 Vite、Tailwind 和 shadcn/ui。</p>
+      </>}
+      {renderers.some(r=>r.id==='expo') && <>
+        <h3><Smartphone/>用 Expo 创建手机应用</h3>
+        <p>首页选择 Expo，生成 Expo Router 的入口文件 app/index.tsx。手机边框内运行的是 Web 预览，不是真机模拟器。下载的 ZIP 包含项目脚手架、入口源码和可离线打开的 index.html。</p>
+      </>}
       <h3><FolderOpen/>项目保存在本机</h3>
       <p>项目与版本保存在当前浏览器。清理浏览数据会丢失记录，请及时下载。生成时需求和相关代码会发送给模型，请勿输入敏感信息。</p>
       <h3><Share2/>分享应用快照</h3>

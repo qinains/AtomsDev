@@ -1,0 +1,64 @@
+.stage.expo-stage {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+  min-height:0;
+  background:#f6f6f5;
+}
+.expo-caption { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:4px 12px; padding-top:11px; font-size:12px; color:#615f59; font-weight:650 }
+.expo-caption span { display:inline-flex; align-items:center; gap:5px }
+.expo-caption span+span { color:#9b431e }
+.stage.expo-stage .frame { flex:1; min-height:0; background:#fff }
+.stage.expo-stage.phone {
+  padding:0 12px 24px;
+  gap:22px;
+  background:radial-gradient(ellipse at 50% 30%, #fbfbf9, #eeefec);
+}
+.stage.expo-stage.phone .frame {
+  position:relative;
+  max-height:870px;
+  border-radius:33px;
+  padding:30px 0 19px;
+  box-shadow:
+    0 0 0 6px #101112, 0 0 0 7px #49494a,
+    0 0 0 8px #8f8e90, 0 0 0 9px #202024,
+    0 12px 30px 6px #23232924, 0 3px 6px 6px #20202017;
+}
+.expo-stage.phone .frame::before,.expo-stage.phone .frame::after {
+  content:"";
+  pointer-events:none;
+  position:absolute;
+  left:50%;
+  transform:translateX(-50%);
+  border-radius:20px;
+}
+.expo-stage.phone .frame::before { top:6px; width:83px; height:18px; background:radial-gradient(circle at 88% 50%, #303343 1px, #1d202a 2px, #0b0b0d 4px) }
+.expo-stage.phone .frame::after { bottom:7px; width:100px; height:4px; background:#212121 }
+.expo-skeleton { container-type:size; height:100%; overflow:hidden; display:grid; grid-template-rows:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:14px; padding:16px 21px }
+.expo-lines { display:grid; align-content:start; gap:12px; overflow:hidden; width:min(100%,430px); max-height:100%; margin:auto }
+.expo-lines:last-child { align-self:end }
+.expo-line { display:grid; grid-template-columns:42px auto; gap:7px 12px; align-items:center; padding:3px 0 }
+.expo-line i,.expo-line b,.expo-hero { display:block; border-radius:8px; background:#f1f1ee }
+.expo-line i { grid-row:1/3; height:42px; border-radius:13px }
+.expo-line b { width:48%; height:12px }
+.expo-line b:last-child { width:76%; height:9px; opacity:.72 }
+.expo-hero { height:92px; border-radius:18px }
+.expo-progress { display:grid; gap:8px; justify-items:center; text-align:center; font-size:15px }
+.expo-progress span { font-size:12px; color:var(--muted); line-height:1.55; overflow-wrap:anywhere; max-height:4.7em; overflow:auto }
+.expo-skeleton[aria-busy=true] .expo-lines { animation:expo-pulse 1.8s ease-in-out infinite alternate }
+@keyframes expo-pulse { to { opacity:.48 } }
+@container (height < 470px) {
+  .expo-line:nth-child(3) { display:none }
+  .expo-hero { height:46px }
+}
+@container (height < 350px) {
+  .expo-line:nth-child(2),.expo-hero { display:none }
+}
+@media (max-width:760px), (max-height:620px) {
+  .stage.expo-stage.phone { padding:0 10px 12px; gap:13px }
+  .stage.expo-stage.phone .frame { border-radius:24px; padding:23px 0 14px; box-shadow:0 0 0 5px #101112,0 0 0 6px #7f7e80,0 0 0 7px #212123 }
+  .expo-stage.phone .frame::before { width:66px; height:14px; top:5px }
+  .expo-stage.phone .frame::after { width:84px; height:3px; bottom:5px }
+  .expo-caption { padding-top:7px; font-size:11px }
+}

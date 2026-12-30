@@ -1,16 +1,24 @@
 import { parse as parseScript } from 'acorn'
 import { parse, defaultTreeAdapter as dom } from 'parse5'
-import type { Files } from '../../shared.js'
+import { inferTarget, screens, type Files, type Target } from '../../shared.js'
+import { compileScreen } from '../../shared/expo.js'
+import { compileApp } from '../../shared/react.js'
 
-export const paths = ['index.html', 'styles.css', 'app.js']
+const htmlPaths = ['index.html', 'styles.css', 'app.js']
+const compilers = { expo: compileScreen, react: compileApp }
+export const pathsFor = (target: Target): string[] => target === 'app' || target === 'web'
+  ? htmlPaths : [screens[target]]
 
-export function checkSize(files: Files) {
+// Published snapshots have no requested mode; live generation pins it explicitly.
+export function checkSize(files: Files, target = inferTarget(files)) {
+  const paths = pathsFor(target)
   let total = 0
   for (const [path, source] of Object.entries(files)) {
     if (!paths.includes(path) || typeof source !== 'string') throw new Error('Unsupported file')
     total += source.length
   }
-  if (total > 100_000) throw new Error('Project exceeds 100,000 characters')
+  const max = target === 'expo' || target === 'react' ? 40_000 : 100_000
+  if (total > max) throw new Error('Project exceeds ' + max.toLocaleString('en-US') + ' characters')
 }
 
 function syntaxCheck(source: string, filename: string, handler = false) {
@@ -26,8 +34,14 @@ function syntaxCheck(source: string, filename: string, handler = false) {
   }
 }
 
-export function validate(files: Files) {
-  checkSize(files)
+export function validate(files: Files, target = inferTarget(files)) {
+  checkSize(files, target)
+  if (target === 'expo' || target === 'react') {
+    const path = screens[target]
+    if (!files[path]?.trim()) throw new Error('Missing ' + path)
+    compilers[target](files[path])
+    return
+  }
   if (!files['index.html']?.trim()) throw new Error('Missing index.html')
   const pending = parse(files['index.html']).childNodes.filter(dom.isElementNode)
   let hasBody = false

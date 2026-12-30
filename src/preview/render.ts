@@ -1,5 +1,6 @@
 import { defaultTreeAdapter as dom, html, parse, serializeOuter, type DefaultTreeAdapterTypes } from 'parse5'
 import type { Files } from '../../shared.js'
+import { expo, react } from './tsx.js'
 
 // Trusted renderers only translate files. Isolation, storage and export are
 // shared policies, independent of which plugin supplied the application.
@@ -7,13 +8,21 @@ export interface Renderer {
   id: string
   supports(files: Files): boolean
   render(files: Files): { html: string; css?: string; js?: string }
+  // For a heavy renderer, render() is only the static thumbnail.
+  load?: () => Promise<Renderer['render']>
+  template?: { entry: string; offline: string; files(): Promise<Files> }
+}
+
+export async function resolveRenderer(plugin: Renderer): Promise<Renderer> {
+  const { load, ...base } = plugin
+  return load ? { ...base, render: await load() } : base
 }
 
 export const renderers: readonly Renderer[] = [{
   id: 'html',
   supports: files => typeof files['index.html'] === 'string',
   render: files => ({ html: files['index.html'], css: files['styles.css'], js: files['app.js'] }),
-}]
+}, expo, react]
 
 type Element = DefaultTreeAdapterTypes.Element
 type Mode = 'export' | 'thumbnail' | { bridge: string }
@@ -40,7 +49,8 @@ function policy(thumbnail: boolean) {
 
 export function renderDocument(files: Files, mode: Mode = 'export', plugins = renderers) {
   const renderer = plugins.find(plugin => plugin.supports(files))
-  if (!renderer) throw new Error('暂不支持此项目格式，需要 index.html。')
+  if (!renderer) throw new Error('暂不支持此项目格式，需要 index.html、app/index.tsx 或 src/App.tsx。')
+  if (renderer.load && mode !== 'thumbnail') throw new Error('请先加载预览模块。')
   const source = renderer.render(files)
   const doc = parse(source.html)
   const root = doc.childNodes.find(dom.isElementNode)!

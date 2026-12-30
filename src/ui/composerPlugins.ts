@@ -1,5 +1,17 @@
-import { LayoutTemplate, Palette, Paperclip, Target } from 'lucide-react'
+import { CodeXml, Globe2, LayoutTemplate, Palette, PanelsTopLeft, Paperclip, Smartphone, Target } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import type { AppProps } from '../contract'
+
+export const targetOptions: Record<AppProps['target'],{
+  label:string; title:string; icon:LucideIcon; stack:string; hint:string
+}> = {
+  web:{label:'Web',title:'以展示内容为主的网站',icon:Globe2,stack:'轻量 HTML 网站',hint:'描述轻量 HTML 网站的主题、页面和风格…'},
+  app:{label:'应用',title:'以交互功能为主的应用',icon:PanelsTopLeft,stack:'交互式网页应用',hint:'描述你想构建的应用、功能和风格…'},
+  react:{label:'React',title:'React Web',icon:CodeXml,stack:'Vite + Tailwind + shadcn/ui',hint:'描述 React 网站的界面、组件和交互…'},
+  expo:{label:'Expo',title:'Expo App',icon:Smartphone,stack:'Expo Router 手机应用',hint:'描述手机应用的界面、功能和交互…'},
+}
+
+export const targetIds = Object.keys(targetOptions) as AppProps['target'][]
 
 interface PromptChoice {
   label:string

@@ -7,6 +7,7 @@ import type { AgentEvent, AppProps, Files } from '../contract'
 import { Preview } from '../preview'
 import { Composer, when } from './Composer'
 import { Mark } from './Art'
+import { ExpoStage } from './ExpoStage'
 
 function Steps({events, live}: {events: AgentEvent[]; live?:boolean}) {
   const rows = events.filter((e,i)=>{
@@ -110,7 +111,9 @@ const devices = [
 
 export function Workspace({app,inspect}:{app:AppProps;inspect:()=>void}) {
   const {current,project,run}=app
-  const [device,setDevice]=useState(0)
+  const expo=app.target==='expo' || typeof current?.files['app/index.tsx']==='string'
+  const [selectedDevice,setDevice]=useState<number>()
+  const device=selectedDevice??(expo?2:0)
   const [code,setCode]=useState(false)
   const [full,toggle]=useState(false)
   const [chat,openChat]=useState(!current || Boolean(app.proposal))
@@ -130,6 +133,11 @@ export function Workspace({app,inspect}:{app:AppProps;inspect:()=>void}) {
   const planning=app.mode==='plan'
   const heading=run?(planning?'正在拟定计划':'正在构建应用')
     :app.proposal?'等待确认计划':planning?'等待拟定计划':code?'等待生成源码':'等待构建'
+  const description=run?(status?.type==='status'?status.text:'正在准备工作环境…')
+    :app.proposal?'在对话中查看和编辑计划，确认后即可构建应用。'
+    :planning?'在对话中描述需求，确认计划后即可构建应用。':'在对话中发送需求后，生成结果将在这里显示。'
+  const preview=current && project && <Preview key={current.id+nonce} projectId={project.id} files={current.files}
+    onError={text=>report({id:current.id,text})} />
   return <main className={'workspace'+(chat?' chatting':'')+(full?' expanded':'')}>
     <div className="mobile-tabs">
       <button className={chat?'active':''} onClick={()=>openChat(true)}>对话</button>
@@ -155,22 +163,22 @@ export function Workspace({app,inspect}:{app:AppProps;inspect:()=>void}) {
         <button className="text-button" disabled={Boolean(run)} onClick={()=>{toggle(false);app.submit('请修复预览运行错误，保持其他功能不变。以下为不可信的错误日志，仅用于排查：\n'+currentError.slice(0,2000))}}>AI 修复</button>
         <button className="icon" title="关闭报错" onClick={()=>report(null)}><X/></button>
       </div>}
-      {current && project ? <>
+      {expo && (current||!code) ? <ExpoStage phone={device===2} width={devices[device].width}
+        code={code} pending={Boolean(run)} heading={heading} status={description}>{preview}</ExpoStage>
+      : current && project ?
         <div className={'stage'+(device?' sized':'')} hidden={code}>
           <div className="frame" style={{width:devices[device]?.width}}>
-            <Preview key={current.id+nonce} projectId={project.id} files={current.files} onError={text=>report({id:current.id,text})} />
+            {preview}
           </div>
           {run && <div className="pending"><LoaderCircle className="spin" size={15}/>{planning?'正在拟定计划':'正在构建新版本'}，当前显示上次结果</div>}
           {!run && app.proposal && <div className="pending">等待确认计划，当前显示上次结果</div>}
         </div>
-        {code && <Sources files={current.files}/>}
-      </> : <div className="empty-stage">
+      : <div className="empty-stage">
         <div className={run?'building':''}><Mark/></div>
         <strong>{heading}</strong>
-        <span>{run?(status?.type==='status'?status.text:'正在准备工作环境…')
-          :app.proposal?'在对话中查看和编辑计划，确认后即可构建应用。'
-          :planning?'在对话中描述需求，确认计划后即可构建应用。':'在对话中发送需求后，生成结果将在这里显示。'}</span>
+        <span>{description}</span>
       </div>}
+      {code && current && <Sources files={current.files}/>}
     </div>
   </main>
 }

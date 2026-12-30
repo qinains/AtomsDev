@@ -62,6 +62,17 @@ test('thumbnail mode does not execute app scripts, including plugin-generated co
   assert.throws(() => renderDocument({}), /index\.html/)
 })
 
+for (const [file, name] of [['app/index.tsx', 'Expo App'], ['src/App.tsx', 'React Web']]) {
+  test(name + ' thumbnails are static without loading the TSX compiler or exposing screen text', () => {
+    const project = { [file]: 'privateText' }
+    const output = renderDocument(project, 'thumbnail')
+    assert.ok(output.includes(name))
+    assert.doesNotMatch(output, /<script|privateText|AtomsExpo|AtomsWeb/)
+    assert.throws(() => renderDocument(project), /加载/)
+    assert.throws(() => renderDocument({ ...project, 'other.tsx': '' }, 'thumbnail'), /项目格式/)
+  })
+}
+
 test('export contains standalone app and original files, never caller-controlled paths', async () => {
   const blob = await projectArchive({ ...files, '../outside.txt': 'bad' })
   const zip = await JSZip.loadAsync(await blob.arrayBuffer())

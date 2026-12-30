@@ -13,6 +13,12 @@ test('active catalog matches the registry: opt out by name, never disable core b
   assert.throws(()=>catalog('read_files'))
 })
 
+test('only adapted extensions are visible when building TSX screens',()=>{
+  const {manifest}=catalog()
+  assert.deepEqual(manifest.find(t=>t.name==='search_files')?.tsx,['expo','react'])
+  assert.equal(manifest.find(t=>t.name==='inspect_structure')?.tsx,undefined)
+})
+
 test('third-party tool registers once and implementation details never enter manifest',()=>{
   const plugin: ToolPlugin={name:'count_files',description:'file count',parameters:{type:'object'},
     run:(_,{files})=>String(Object.keys(files).length)}

@@ -1,8 +1,14 @@
 export type Files = Record<string, string>
+export const screens = {expo:'app/index.tsx',react:'src/App.tsx'} as const
+export type Screen = keyof typeof screens
+export type Target = 'app'|'web'|Screen
+export const screenIds = Object.keys(screens) as Screen[]
+export const inferTarget = (files:Files):Target =>
+  screenIds.find(id=>Object.hasOwn(files,screens[id])) ?? 'app'
 export type Attachment =
   | {kind:'text';name:string;text:string;truncated?:boolean}
   | {kind:'image';name:string;dataURL:string}
-export interface ToolInfo {name:string; label:string; plugin:boolean}
+export interface ToolInfo {name:string; label:string; plugin:boolean; tsx?:Screen[]}
 export interface ProviderInfo {
   id:string
   label:string
@@ -21,7 +27,7 @@ export type AgentEvent =
 export interface AgentInput {
   prompt:string
   mode?:'build'|'plan'
-  target?:'app'|'web'
+  target?:Target
   plan?:string
   files:Files
   attachments?:Attachment[]

@@ -31,6 +31,8 @@ npm run verify
 | [只读计划](../server/agent/planning.test.ts) | 工具允许清单、禁止构建副作用、拒绝无效计划、取消、确认后只向本轮模型传递计划 |
 | [文档](../scripts/documents.test.mjs)、[附件交互](../scripts/attachments.test.mjs) 和 [服务端校验](../server/http/attachments.test.ts) | PDF 同源 Worker、Office 正文、拖放与粘贴、截断和预览、图片格式与尺寸、模型识图能力、失败移除、重连接回、完成后清理 |
 | [校验](../server/agent/validate.test.ts) | 文件清单、依赖、按钮和脚本语法、内联事件处理器 |
+| [Expo Agent](../server/agent/expo.test.ts)、[React Agent](../server/agent/react.test.ts) 与 [TSX 网关](../server/http/expo.test.ts) | 入口与依赖白名单、工具隔离、只读计划、增量修复、不执行生成代码、拒绝跨格式写入 |
+| [Expo](../scripts/expo.test.mjs)、[React](../scripts/react.test.mjs) 与 [手机](../scripts/expo-ui.test.mjs) / [桌面](../scripts/react-ui.test.mjs) | 320px 入口、设备框、真实 hooks 和事件、刷新、源码、组件、图标、样式、ZIP 结构和离线交互、Expo 分享副本 |
 | [工具注册](../server/plugins/catalog.test.ts) 与 [搜索](../server/agent/plugins/search-files.test.ts) | 插件按需启用、重名拒绝、增量搜索、输出边界 |
 | [网关](../server/http/app.test.ts) 与 [配额](../server/http/limits.test.ts) | 来源、输入、滚动时间窗、IPv6 分组、全局/单来源并发、重启恢复与脱敏错误 |
 | [分享存储](../server/http/shares.test.ts) | 重启后读、过期、容量、并发、无权撤销、删除、响应字段 |
@@ -46,6 +48,15 @@ npm run verify
 真实附件验收：`node scripts/live-attachments.mjs https://atomsdev.lninl.com "DeepSeek Chat"`。每次运行消耗一次推理任务。随机生成文档标题和一张带六位数字的 JPEG，不将两项答案写进需求和文件名，校验生成页面同时呈现二者。末尾参数可改为其他已启用的识图连接名称。
 
 ## 真实推理与回归策略
+
+真实模板验收：以下两条各消耗一次模型任务。使用随机标题创建计数器，验证增量点击、TSX 源码与导出的 ZIP 一致，并检查脚手架文件。只在隔离预览内执行生成物。
+
+```bash
+node scripts/live-stack.mjs https://atomsdev.lninl.com react
+node scripts/live-stack.mjs https://atomsdev.lninl.com expo
+```
+
+完整工程检查是独立步骤，不在每次生成时运行。解压、审查源码后在独立环境按 [React](../templates/react/README.md) 或 [Expo](../templates/expo/README.md) 说明安装与构建。React 需检查 lint、typecheck、build；Expo 需检查 lint、tsc 和 export-web，另可导出 iOS 与 Android 资源。生成 JS 资源包不等于验证了原生安装、权限或设备行为。
 
 真实计划验收：`node scripts/live-plan.mjs https://atomsdev.lninl.com`。先规划，再刷新并加入随机标题，批准后验证仅出现一个版本，且计数器可点击。共发起两次推理任务。
 
