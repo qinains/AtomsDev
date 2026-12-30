@@ -1,0 +1,102 @@
+import {chromium} from 'playwright'
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+
+const event = JSON.stringify({type:'tool',name:'read_files',detail:'原始片段'})+'\n'
+const done = JSON.stringify({type:'done',result:{files:{'index.html':'<p>恢复成功</p>'},state:{},reply:'OK'}})+'\n'
+
+async function studio(t,handler) {
+  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH})
+  t.after(()=>b.close())
+  const page=await b.newPage()
+  page.setDefaultTimeout(6000)
+  const calls=[]
+  await page.route('**/api/generate',r=>{
+    const req=r.request()
+    const headers=req.headers()
+    calls.push({method:req.method(),id:headers['x-run-id'],cursor:headers['x-run-cursor']})
+    return handler(r,calls.length)
+  })
+  await page.goto(process.env.BASE_URL||'http://127.0.0.1:17843')
+  await page.locator('#idea').fill('请保留本次修改')
+  await page.getByTitle('发送需求').click()
+  return {page,calls}
+}
+
+test('reconnect discards partial packet, ignores heartbeats and uses the next event cursor',async t=>{
+  const {page,calls}=await studio(t,(route,n)=>route.fulfill({body:n===1?'\n'+event+'{"type":':done}))
+  await page.locator('.checkpoint').waitFor()
+  assert.match(calls[0].id,/^[a-f0-9-]{36}$/)
+  assert.deepEqual(calls.map(c=>c.method),['POST','GET'])
+  assert.deepEqual(calls[1],{id:calls[0].id,method:'GET',cursor:'1'})
+  assert.equal(await page.locator('.checkpoint').count(),1)
+  assert.equal(await page.getByText('原始片段',{exact:false}).count(),1)
+})
+
+test('reload mid-run resumes from zero without a second paid request',async t=>{
+  const gate=Promise.withResolvers()
+  t.after(gate.resolve)
+  const {page,calls}=await studio(t,async(route,n)=>{
+    if(n===1) await gate.promise
+    await route.fulfill({body:event+done}).catch(()=>{})
+  })
+  await page.waitForURL(/#.+/)
+  await page.getByTitle('停止生成').waitFor()
+  page.on('dialog',d=>d.accept())
+  await page.reload()
+  await page.locator('.checkpoint').waitFor()
+  assert.equal(calls.length,2)
+  assert.deepEqual(calls[1],{id:calls[0].id,method:'GET',cursor:'0'})
+  gate.resolve()
+  await page.reload()
+  await page.frameLocator('.stage iframe').getByText('恢复成功').waitFor()
+  assert.equal(calls.length,2)
+})
+
+test('after extended offline time the client still checks for a completed original run',async t=>{
+  const gate=Promise.withResolvers()
+  t.after(gate.resolve)
+  const {page,calls}=await studio(t,async(route,n)=>{
+    if(n===1) await gate.promise
+    await route.fulfill({body:event+done}).catch(()=>{})
+  })
+  await page.waitForURL(/#.+/)
+  await page.context().setOffline(true)
+  await page.getByText('已离线，正在等待网络恢复').first().waitFor()
+  await page.clock.setFixedTime(new Date(Date.now()+70000))
+  gate.resolve()
+  await page.context().setOffline(false)
+  await page.locator('.checkpoint').waitFor()
+  assert.deepEqual(calls.map(c=>c.method),['POST','GET'])
+})
+
+test('lost initial response never repeats POST; missing run keeps a retryable draft',async t=>{
+  const {page,calls}=await studio(t,(route,n)=>n===1?route.abort('connectionreset'):route.fulfill({status:404,json:{}}))
+  await page.getByRole('alert').waitFor()
+  assert.deepEqual(calls.map(c=>c.method),['POST','GET'])
+  assert.equal(await page.locator('#idea').inputValue(),'请保留本次修改')
+  await page.reload()
+  await page.getByTitle('发送需求').waitFor()
+  assert.equal(calls.length,2)
+  assert.equal(await page.locator('#idea').inputValue(),'请保留本次修改')
+})
+
+test('user stop explicitly cancels the active server task and prevents reload replay',async t=>{
+  const gate=Promise.withResolvers()
+  t.after(gate.resolve)
+  const {page,calls}=await studio(t,async(route,n)=>{
+    if(n===1) await gate.promise
+    await route.fulfill({body:done}).catch(()=>{})
+  })
+  await page.waitForURL(/#.+/)
+  const deleted=page.waitForRequest(r=>r.method()==='DELETE' && r.url().endsWith('/api/generate'))
+  await page.getByTitle('停止生成').click()
+  await deleted
+  await page.getByTitle('发送需求').waitFor()
+  gate.resolve()
+  await page.reload()
+  await page.getByTitle('发送需求').waitFor()
+  assert.deepEqual(calls.map(c=>c.method),['POST','DELETE'])
+  assert.equal(calls[0].id,calls[1].id)
+  assert.equal(await page.locator('.checkpoint').count(),0)
+})

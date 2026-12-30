@@ -1,7 +1,7 @@
 import type {Project} from './contract'
 import type {OwnerLink} from './share'
 
-export type Entry = Project & {pending?:string; links?:OwnerLink[]; renamed?:boolean}
+export type Entry = Project & {pending?:string; runId?:string; links?:OwnerLink[]; renamed?:boolean}
 
 function dbOpen() {
   return new Promise<IDBDatabase>((resolve,reject)=>{

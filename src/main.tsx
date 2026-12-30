@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import App from './ui/App'
 import { removeProjectStorage } from './preview'
 import { commit, list, sorted, type Entry } from './store'
-import { generate } from './stream'
+import { generate, ReconnectTimeout } from './stream'
 import {activeLinks,publicName,publishVersion,revokeLink,Viewer} from './share'
 import type { AgentEvent, AppProps, Version } from './contract'
 
@@ -42,12 +42,9 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
       if (busy.current) history.pushState(null,'','#'+id)
       else switchTo(routeId())
     }
-    const warn = (e:BeforeUnloadEvent)=> { if(busy.current) e.preventDefault() }
     window.addEventListener('popstate',back)
-    window.addEventListener('beforeunload',warn)
     return ()=>{
       window.removeEventListener('popstate',back)
-      window.removeEventListener('beforeunload',warn)
     }
   },[project,projects,id])
 
@@ -108,7 +105,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   }
 
   function append(row:Entry,version:Version) {
-    return save({...row,updatedAt:timestamp(row),pending:undefined,
+    return save({...row,updatedAt:timestamp(row),pending:undefined,runId:undefined,
       versions:[...row.versions,version],currentId:version.id},row)
   }
 
@@ -122,21 +119,32 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
       reply:'已恢复此版本的文件和工作上下文。之后的版本仍可在历史中查看。',events:[]}).catch(failure)
   }
 
-  async function submit(value:string) {
+  // Only resume on opening an existing project. During a new turn the IDB
+  // checkpoint is written before the first (and only) generation POST.
+  useEffect(()=>{
+    if(project?.runId && project.pending && !busy.current) void submit(project.pending,true)
+  },[id])
+
+  async function submit(value:string,resume=false) {
     const prompt = value.trim()
     if (busy.current || !prompt) return
+    if (!resume && !navigator.onLine) return setError('已离线，请联网后再发送。')
+    if (!resume && project?.runId && project.pending===prompt) resume=true
     if (prompt.length>4000) return setError('请将需求缩短到 4,000 字以内。')
     const controller = new AbortController()
     busy.current = controller
     const base = project ?? {id:uuid(),name:Array.from(prompt.replace(/\s+/g,' ')).slice(0,24).join(''),
       updatedAt:0,versions:[],currentId:''}
-    const row:Entry = {...base,pending:prompt,updatedAt:timestamp(base)}
+    const row:Entry = resume && project ? project :
+      {...base,pending:prompt,runId:uuid(),updatedAt:timestamp(base)}
     setError(null)
     setRun({prompt,events:[],text:''})
     setDraft('')
     const events:AgentEvent[] = []
+    let persisted=resume
     try {
-      await save(row,project??undefined)
+      if(!resume) await save(row,project??undefined)
+      persisted=true
       if (!project) {
         history.pushState(null,'','#'+row.id)
         setId(row.id)
@@ -146,12 +154,15 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
         setRun(prev=>prev && (event.type==='delta'
           ? {...prev,text:prev.text+event.text}
           : {...prev,events:[...prev.events,event]}))
-      })
+      },row.runId!,resume)
       controller.signal.throwIfAborted()
       await append(row,{id:uuid(),createdAt:Date.now(),prompt,events,...result})
     } catch(e) {
       setDraft(prompt)
       if (!controller.signal.aborted) failure(e)
+      if(persisted && !(e instanceof ReconnectTimeout)) {
+        await save({...row,runId:undefined,updatedAt:timestamp(row)},row).catch(failure)
+      }
     } finally {
       busy.current = null
       setRun(null)

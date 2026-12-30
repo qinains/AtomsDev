@@ -4,11 +4,12 @@ import type {AgentEvent,AgentInput,AgentResult} from '../../shared.js'
 import {checkSize} from '../agent/validate.js'
 import {AgentError} from '../agent/errors.js'
 import {RunLimits} from './limits.js'
+import {RunPool,type ReplayOptions,type RunStream} from './runs.js'
 import type {Snapshots} from './shares.js'
 
 type Runner = (input:AgentInput, emit:(e:AgentEvent)=>void)=>Promise<AgentResult>
 type Config = Pick<AgentInput,'apiKey'|'model'|'baseURL'> & {
-  origin?:string; trustProxy:boolean; timeout:number; limits:RunLimits
+  origin?:string; trustProxy:boolean; timeout:number; limits:RunLimits; replay?:ReplayOptions
   shares?:Snapshots; tools?:import('../../shared.js').ToolInfo[]
 }
 
@@ -66,56 +67,72 @@ async function share(req:IncomingMessage,res:ServerResponse,config:Config,id?:st
   } finally {release()}
 }
 
-async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run:Runner) {
+function subscribe(res:ServerResponse,stream:RunStream,cursor:number) {
+  const status=stream.attach(res,cursor)
+  if(status!==200) json(res,status,{message:status===416?'进度位置无效。':'连接过多，请稍后重试。'})
+}
+
+async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run:Runner,pool:RunPool) {
   const {origin,apiKey,model,baseURL,limits} = config
-  if (req.method!=='POST') return json(res,405,{message:'请使用 POST'})
-  if (origin && req.headers.origin!==origin) return json(res,403,{message:'请从本站提交需求。'})
+  const id = req.headers['x-run-id']
+  const method=req.method
+  if (method!=='POST' && (!id || (method!=='GET' && method!=='DELETE'))) return json(res,405,{message:'请使用 POST'})
+  const site=req.headers['sec-fetch-site']
+  if ((site!==undefined && site!=='same-origin') ||
+      (origin && (method!=='GET'||req.headers.origin!==undefined) && req.headers.origin!==origin)) {
+    return json(res,403,{message:'请从本站提交需求。'})
+  }
+  if (id!==undefined && (typeof id!=='string' || !/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(id))) {
+    return json(res,400,{message:'生成标识无效。'})
+  }
+  if (id && method!=='POST') {
+    const stream=pool.get(id)
+    if(!stream) return json(res,404,{message:'生成记录不存在或已过期。'})
+    if(method==='DELETE') {
+      stream.stop('aborted')
+      return json(res,200,{ok:true})
+    }
+    const cursor=req.headers['x-run-cursor']??'0'
+    if(typeof cursor!=='string'||!/^\d{1,8}$/.test(cursor)) return json(res,400,{message:'进度位置无效。'})
+    return subscribe(res,stream,Number(cursor))
+  }
   if (req.headers['content-type']?.split(';')[0]!=='application/json') return json(res,415,{message:'需要 JSON 请求。'})
   if (!apiKey) return json(res,503,{message:'服务端未配置模型密钥。'})
   const input = await readInput(req).catch(()=>null)
   if (!input) return json(res,400,{message:'需求或文件无效。请检查文件格式及项目大小。'})
+  // Admission is synchronous after the final await: concurrent POST retries
+  // with the same capability can reserve only one paid generation.
+  if(id) {
+    const existing=pool.get(id)
+    if(existing) return subscribe(res,existing,0)
+    if(pool.full) return json(res,429,{message:'请求繁忙，请稍后再试。'})
+  }
   const release = limits.reserve(client(req,config))
   if (!release) return json(res,429,{message:'请求繁忙或已达到体验额度，请稍后再试。'})
-  const controller = new AbortController()
-  const send = (packet:unknown) => {
-    if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(packet)+'\n')
-  }
-  let timedOut = false
+  const stream=pool.start(id,config.timeout,release)
   const started = Date.now()
   const stats = {calls:0,input:0,output:0}
-  const deadline = setTimeout(()=>{
-    timedOut=true
-    controller.abort()
-  },config.timeout)
-  const pulse = setInterval(()=>{if (!res.destroyed) res.write('\n')},12000)
   try {
-    res.on('close',()=>controller.abort())
-    res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8',
-      'X-Accel-Buffering':'no','Cache-Control':'no-store, no-transform'})
-    send({type:'status',text:'正在理解需求'})
-    const result = await run({...input,apiKey,baseURL,model,signal:controller.signal},event=>{
+    subscribe(res,stream,0)
+    stream.send({type:'status',text:'正在理解需求'})
+    stream.signal.throwIfAborted()
+    const result = await run({...input,apiKey,baseURL,model,signal:stream.signal},event=>{
       if(event.type==='usage') {
         stats.calls++
         stats.input+=event.input
         stats.output+=event.output
       }
-      send(event)
+      stream.send(event)
     })
-    controller.signal.throwIfAborted()
-    send({type:'done',result})
+    stream.signal.throwIfAborted()
+    stream.send({type:'done',result},true)
   } catch (e) {
     // Never echo model bodies, user data or upstream exceptions.
     const reason = e instanceof AgentError ? e : null
-    const code = timedOut ? 'timeout' : controller.signal.aborted ? 'aborted' : reason?.code ?? 'internal'
+    const code = stream.stoppedBy ?? reason?.code ?? 'internal'
     console.warn('Generation failed:',JSON.stringify({code,status:reason?.status,ms:Date.now()-started,...stats}))
-    const message = timedOut ? '生成超时，请重试。可以先完成主要功能，再分步添加细节。'
-      : reason?.message ?? '生成服务出现异常，请稍后重试。'
-    send({type:'error',code,message})
-  } finally {
-    clearInterval(pulse)
-    clearTimeout(deadline)
-    release()
-    res.end()
+    const message = reason?.message ?? '生成服务出现异常，请稍后重试。'
+    stream.send({type:'error',code,message},true)
   }
 }
 
@@ -124,7 +141,7 @@ const mime:Record<string,string> = {
   svg:'image/svg+xml',woff2:'font/woff2',png:'image/png',webp:'image/webp'
 }
 
-async function handle(req:IncomingMessage,res:ServerResponse,config:Config,run:Runner) {
+async function handle(req:IncomingMessage,res:ServerResponse,config:Config,run:Runner,pool:RunPool) {
   const path = req.url?.split('?')[0] ?? ''
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
@@ -132,7 +149,7 @@ async function handle(req:IncomingMessage,res:ServerResponse,config:Config,run:R
   // srcdoc inherits these directives; the renderer applies an additional, stricter CSP.
   res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src data: blob:")
   if (path==='/api/config') return json(res,200,{model:config.model,tools:config.tools})
-  if (path==='/api/generate') return generate(req,res,config,run)
+  if (path==='/api/generate') return generate(req,res,config,run,pool)
   const route=/^\/api\/shares(?:\/([\w-]{24}))?$/.exec(path)
   if(route && config.shares) return share(req,res,config,route[1])
   const shared=/^\/s\/[\w-]{24}$/.test(path)
@@ -152,8 +169,9 @@ async function handle(req:IncomingMessage,res:ServerResponse,config:Config,run:R
 }
 
 export function studioServer(config:Config,run:Runner) {
+  const pool = new RunPool(config.replay)
   return createServer((req,res)=>{
-    handle(req,res,config,run).catch(()=>{
+    handle(req,res,config,run,pool).catch(()=>{
       if (!res.headersSent) json(res,500,{message:'服务端异常，请稍后重试。'})
       else res.end()
     })

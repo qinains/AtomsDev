@@ -54,6 +54,7 @@ async function setup(t, respond = success, width = 1280) {
   })
   await page.route('**/api/config', route=>route.fulfill({json:{model:'offline-test',tools}}))
   await page.route('**/api/generate', route=>{
+    if(route.request().method()!=='POST') return route.fulfill({status:404,json:{}})
     requests.push(route.request().postDataJSON())
     return respond(route,requests.length)
   })

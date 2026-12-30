@@ -33,6 +33,10 @@ npm run verify
 | [工作区](../scripts/studio.test.mjs) | 多轮修改、失败与取消、上下文、历史恢复、项目管理、移动端、真实注册清单的展示契约 |
 | [交互预览](../scripts/preview.test.mjs) | 本地表单、禁止外发、特殊字符持久化、代码与预览切换、异常反馈及人工触发修复 |
 | [访客流程](../scripts/share.test.mjs) | 固定版本、跨浏览器存储隔离、复制、撤销、删除、跨标签页冲突与补偿撤销 |
+| [任务流](../server/http/runs.test.ts) 与 [重连](../scripts/reconnect.test.mjs) | 单次付费请求、网络中断、游标续读、刷新回放、终态过期、显式取消、心跳、内存上限 |
+| [离线编辑](../scripts/offline.test.mjs) | 断网禁止发送，首页与项目草稿分离，恢复网络不自动发送 |
+
+真实断线验收：`node scripts/live-reconnect.mjs https://atomsdev.lninl.com`。脚本消耗一次线上生成，在收到进度后断网、联网并在任务仍运行时刷新。断言只有一个 POST，后续 GET 沿用同一任务标识，只产生一个版本。
 
 ## 真实推理与回归策略
 

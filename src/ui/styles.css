@@ -98,6 +98,10 @@ small { font-size:12px; color:var(--muted) }
 .model { gap:7px; color:#6b6964; font-weight:600; font-size:13px }
 .model span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .model svg { color:var(--orange) }
+.offline-status { display:flex; align-items:center; gap:5px; font-size:12px; font-weight:550; color:#945012 }
+.offline-status ~ .shortcut { font-size:0 }
+.offline-status ~ .send:disabled { background:#dedbd6; color:#68645e; box-shadow:none; border-color:transparent }
+.offline-status ~ .usage-button { font-size:0; gap:0 }
 .shortcut { margin-left:auto; font-size:12px; color:#98958e; white-space:nowrap }
 .send,.stop { height:43px; padding:0 18px; border-radius:13px; white-space:nowrap }
 .send { background:linear-gradient(185deg,#fc702d,#f15412); border:1px solid #ee6225; box-shadow:inset 0 1px 1px #fff3,0 2px 6px #eb56131c }

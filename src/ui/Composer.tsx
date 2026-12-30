@@ -1,23 +1,56 @@
-import { ArrowUp, BrainCircuit, Layers3, RotateCcw, Square, X } from 'lucide-react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { ArrowUp, BrainCircuit, Layers3, RotateCcw, Square, WifiOff, X } from 'lucide-react'
 import type { AppProps } from '../contract'
 
 export function when(timestamp: number) {
   return new Date(timestamp).toLocaleString('zh-CN', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})
 }
 
-function Problem({app}: {app: AppProps}) {
+function networkStatus(notify:()=>void) {
+  window.addEventListener('online',notify)
+  window.addEventListener('offline',notify)
+  return ()=>{
+    window.removeEventListener('online',notify)
+    window.removeEventListener('offline',notify)
+  }
+}
+
+function useTabDraft({project,draft,setDraft,run}:AppProps) {
+  const key='atomsdev:draft:v1:'+(project?.id ?? 'home')
+  const loaded=useRef('')
+  useLayoutEffect(()=>{
+    try {
+      if (loaded.current!==key) {
+        loaded.current=key
+        // A failed/interrupted turn restored by the studio outranks a tab draft.
+        if (!draft && !run) {
+          const cached=sessionStorage.getItem(key)
+          if (cached) setDraft(cached.slice(0,4000))
+          return
+        }
+      }
+      if (draft) sessionStorage.setItem(key,draft)
+      else sessionStorage.removeItem(key)
+    } catch { /* Storage can be disabled. Keep editing in React state. */ }
+  },[key,draft,setDraft,Boolean(run)])
+}
+
+function Problem({app,online,retry}: {app: AppProps; online:boolean; retry:()=>void}) {
   if (!app.error) return null
   return <div className="problem" role="alert">
     <span>{app.error}</span>
-    {app.project && !app.run && app.draft.trim() && <button className="text-button" onClick={()=>app.submit(app.draft)}><RotateCcw size={14}/>重试</button>}
+    {app.project && !app.run && app.draft.trim() && <button className="text-button" disabled={!online} onClick={retry}><RotateCcw size={14}/>重试</button>}
     <button className="icon" title="关闭提示" onClick={app.dismissError}><X/></button>
   </div>
 }
 
 export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
   const { project, run, draft, setDraft, submit, model, current } = app
+  useTabDraft(app)
+  const online=useSyncExternalStore(networkStatus,()=>navigator.onLine)
+  const ready=online && !run && draft.trim().length>0 && draft.length<=4000
   const send = () => {
-    if (!run && draft.trim() && draft.length <= 4000) submit(draft.trim())
+    if (ready) submit(draft.trim())
   }
   const last = (run?.events || current?.events)?.findLast(e=>e.type==='usage')
   return <>
@@ -32,17 +65,18 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
           }
         }}/>
       <div className="compose-controls">
-        <div className="model" title={model}><BrainCircuit size={17}/><span>{model || 'AI Agent'}</span></div>
+        {online ? <div className="model" title={model}><BrainCircuit size={17}/><span>{model || 'AI Agent'}</span></div>
+          : <div className="offline-status" role="status"><WifiOff size={16}/>离线 · 联网后可发送</div>}
         {project && inspect && <button type="button" className="icon usage-button" title="上下文详情" aria-label="上下文详情" onClick={inspect}>
           <Layers3/>{last && last.type==='usage' ? last.input.toLocaleString('en-US') : null}
         </button>}
         <div className="shortcut">{draft.length>3500?draft.length+'/4000':!project?'Shift + Enter 换行':''}</div>
         {run ? <button key="stop" className="primary stop" type="button" onClick={e=>{ e.preventDefault(); app.stop() }} title="停止生成" aria-label="停止生成"><Square size={14} fill="currentColor"/></button>
-          : <button type="submit" className="primary send" title="发送需求" aria-label="发送需求" disabled={!draft.trim() || draft.length>4000}>
+          : <button type="submit" className="primary send" title="发送需求" aria-label="发送需求" disabled={!ready}>
             {!project && '开始构建'}<ArrowUp strokeWidth={2.25} size={19}/>
           </button>}
       </div>
     </form>
-    <Problem app={app}/>
+    <Problem app={app} online={online} retry={send}/>
   </>
 }

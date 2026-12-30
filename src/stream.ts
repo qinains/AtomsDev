@@ -2,35 +2,116 @@ import type { AgentEvent, AgentResult } from '../shared'
 import type { Version } from './contract'
 
 type Packet = AgentEvent | {type:'done'; result:AgentResult} | {type:'error'; message:string}
+const endpoint='/api/generate'
+class TerminalError extends Error {}
+export class ReconnectTimeout extends Error {}
 
-export async function generate(prompt:string, base:Version|null, signal:AbortSignal, notify:(e:AgentEvent)=>void) {
-  const response = await fetch('/api/generate',{
-    method:'POST', headers:{'content-type':'application/json'},
-    body:JSON.stringify({prompt,files:base?.files??{},state:base?.state}),signal,
+function delay(ms:number,signal:AbortSignal) {
+  signal.throwIfAborted()
+  return new Promise<void>((resolve,reject)=>{
+    const finish=()=>{
+      clearTimeout(timer)
+      window.removeEventListener('online',finish)
+      signal.removeEventListener('abort',finish)
+      if(signal.aborted) reject(signal.reason)
+      else resolve()
+    }
+    const timer=setTimeout(finish,ms)
+    window.addEventListener('online',finish,{once:true})
+    signal.addEventListener('abort',finish,{once:true})
   })
-  if (!response.ok || !response.body) {
-    const data = await response.json().catch(()=>({}))
-    throw new Error(data.message || '生成服务暂时不可用，请稍后重试。')
+}
+
+export async function generate(prompt:string, base:Version|null, signal:AbortSignal,
+  notify:(e:AgentEvent)=>void, id:string, resume:boolean):Promise<AgentResult> {
+  const identity={'X-Run-Id':id}
+  const cancel=()=>{
+    void fetch(endpoint,{method:'DELETE',headers:identity,keepalive:true}).catch(()=>{})
   }
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
-  let buffer = ''
+  signal.throwIfAborted()
+  signal.addEventListener('abort',cancel,{once:true})
+  let cursor=0
+  let lostAt=0
+  let failures=0
+  let first=!resume
+  if(resume) notify({type:'status',text:'正在接回原任务'})
   try {
     while(true) {
-      const {done,value} = await reader.read()
-      if (done) throw new Error('生成连接中断，原版本未改动，请重新发送。')
-      buffer += value
-      let end
-      while ((end=buffer.indexOf('\n'))!==-1) {
-        const line = buffer.slice(0,end)
-        buffer = buffer.slice(end+1)
-        if (!line.trim()) continue
-        const packet:Packet = JSON.parse(line)
-        if (packet.type==='error') throw new Error(packet.message)
-        if (packet.type==='done') return packet.result
-        notify(packet)
+      signal.throwIfAborted()
+      if(!navigator.onLine) {
+        notify({type:'status',text:'已离线，正在等待网络恢复'})
+        while(!navigator.onLine) await delay(60000,signal)
+        // Even after the grace period, the task could have finished before
+        // disconnection. Ask for the same ID; never silently start a new one.
+        failures=1
+        lostAt=0
+      }
+      if(failures) {
+        lostAt ||= Date.now()
+        const left=55000-(Date.now()-lostAt)
+        if(left<=0) throw new ReconnectTimeout('连接未恢复。请联网后刷新页面尝试接回原任务。')
+        notify({type:'status',text:'连接中断，正在接回原任务（第 '+failures+' 次）'})
+        await delay(Math.min(left,4000,300*2**(failures-1)),signal)
+        if(!navigator.onLine) continue
+      }
+      const transport=new AbortController()
+      const disconnect=()=>transport.abort()
+      const connection=AbortSignal.any([signal,transport.signal])
+      window.addEventListener('offline',disconnect)
+      let timer=setTimeout(disconnect,30000)
+      // Never replay the paid POST, even when its initial response is lost.
+      const options:RequestInit=first ? {
+        method:'POST',headers:{...identity,'content-type':'application/json'},
+        body:JSON.stringify({prompt,files:base?.files??{},state:base?.state})
+      } : {method:'GET',headers:{...identity,'X-Run-Cursor':String(cursor)},cache:'no-store'}
+      const reconnect=!first
+      first=false
+      try {
+        const response=await fetch(endpoint,{...options,signal:connection})
+        if(!response.ok || !response.body) {
+          if(response.status>=502) throw Error('gateway')
+          if(reconnect && response.status===404) {
+            throw new TerminalError('生成连接中断，原任务已失效。需求已保留，可手动重试。')
+          }
+          const data=await response.json().catch(()=>({}))
+          throw new TerminalError(data.message||'生成服务暂时不可用，请稍后重试。')
+        }
+        const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
+        let buffer=''
+        try {
+          while(true) {
+            const {done,value}=await reader.read()
+            if(done) throw Error('interrupted')
+            clearTimeout(timer)
+            timer=setTimeout(disconnect,30000)
+            buffer+=value
+            let end
+            while((end=buffer.indexOf('\n'))!==-1) {
+              const line=buffer.slice(0,end)
+              buffer=buffer.slice(end+1)
+              if(!line.trim()) continue
+              const packet:Packet=JSON.parse(line)
+              if(packet.type==='error') throw new TerminalError(packet.message)
+              if(packet.type==='done') return packet.result
+              cursor++
+              failures=0
+              lostAt=0
+              notify(packet)
+            }
+          }
+        } finally {
+          void reader.cancel().catch(()=>{})
+        }
+      } catch(e) {
+        signal.throwIfAborted()
+        if(e instanceof TerminalError) throw e
+        failures++
+      } finally {
+        clearTimeout(timer)
+        window.removeEventListener('offline',disconnect)
       }
     }
   } finally {
-    await reader.cancel().catch(()=>{})
+    signal.removeEventListener('abort',cancel)
   }
 }
