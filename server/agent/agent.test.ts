@@ -237,7 +237,15 @@ test('request and cumulative character limits stop unproductive agents', async (
   const read = batch(call('read_files', { paths: ['app.js'] }))
   const large = script(...Array(8).fill(read))
   await assert.rejects(generate({ ...input, files: { 'app.js': 'x'.repeat(80000) } }, large.emit, large), budget)
-  assert.equal(large.requests.length, 3)
+  assert.equal(large.requests.length, 7)
+  const cost = large.requests.reduce((sum, r) => sum + JSON.stringify(r.messages).length, 0)
+  assert.ok(cost < 120000, 'bounded repeated reads must use less than half the cumulative budget')
+  assert.ok(large.events.some(e => e.type === 'context' && e.action === 'compact'))
+  assert.ok(large.requests.every(r => r.messages.filter(m => m.role === 'tool').length <= 1))
+  const oversized = script(...Array(8).fill(batch(call('read_files', { paths: ['app.js'], limit: 40000 }))))
+  await assert.rejects(generate({ ...input, files: { 'app.js': 'x'.repeat(80000) } }, oversized.emit, oversized), budget)
+  assert.ok(oversized.requests.length < 7)
+  assert.ok(oversized.requests.reduce((sum, r) => sum + JSON.stringify(r.messages).length, 0) <= 240000)
 })
 
 test('budget preflight rolls back an oversized reset without sending or replaying old tool output', async () => {
@@ -325,7 +333,7 @@ test('duplicate plugin registration fails before contacting the provider', async
 test('bounded multi-file reads expose continuation offsets, missing files and exact second pages', async () => {
   const source = 'x'.repeat(20000) + 'target'
   const fixture = script(
-    batch(call('read_files', { paths: ['styles.css', 'app.js'] })),
+    batch(call('read_files', { paths: ['styles.css', 'app.js'], limit: 20000 })),
     batch(call('read_files', { paths: ['styles.css'], offset: 20000 })),
     complete,
   )

@@ -20,6 +20,20 @@ test('model actions, automatic context events and effective prior selections are
 })
 
 let browser
+test('budget failures still report per-turn usage and bounded source read offsets, never tool payloads', async () => {
+  const turns = []
+  await assert.rejects(observeContext(turns, async record => {
+    record({type:'usage', input:45, output:20, cached:30})
+    record({type:'usage', input:60, output:10})
+    record({type:'context', action:'compact', detail:'private'})
+    record({type:'tool', name:'read_files', detail:'private', ranges:[
+      {path:'app.js',offset:10,length:42,source:'private'}, {path:'private',offset:0,length:1},
+    ]})
+    throw new Error('budget')
+  }), /budget/)
+  assert.deepEqual(turns, [{actions:['compact'], usage:{calls:2,input:105,output:30,cached:30},
+    reads:[{path:'app.js',offset:10,length:42}]}])
+})
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH }) })
 after(async () => { await browser?.close() })
 

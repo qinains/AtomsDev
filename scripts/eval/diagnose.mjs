@@ -2,7 +2,7 @@ import { verifyInBrowser } from './runner.mjs'
 
 const contextActions = new Set([
   'list', 'search', 'read', 'edit', 'reset_edit', 'memory', 'rejected', 'rollback',
-  'recall', 'prune', 'truncate', 'reindex',
+  'recall', 'prune', 'truncate', 'reindex', 'compact',
 ])
 
 export async function observeContext(turns, run) {
@@ -10,6 +10,21 @@ export async function observeContext(turns, run) {
   turns.push(turn)
   const result = await run(event => {
     if (event.type === 'context' && contextActions.has(event.action)) turn.actions.push(event.action)
+    if (event.type === 'usage') {
+      const usage = turn.usage ??= {calls:0,input:0,output:0,cached:0}
+      usage.calls++
+      for (const key of ['input','output','cached']) {
+        if (Number.isSafeInteger(event[key]) && event[key]>=0) usage[key]+=event[key]
+      }
+    }
+    if (event.type === 'tool' && event.name === 'read_files') {
+      for (const {path,offset,length} of event.ranges ?? []) {
+        if (['index.html','app.js','styles.css','app/index.tsx','src/App.tsx'].includes(path) &&
+          [offset,length].every(n=>Number.isSafeInteger(n) && n>=0)) {
+          (turn.reads ??= []).push({path,offset,length})
+        }
+      }
+    }
   })
   const state = result.state
   if (state) {

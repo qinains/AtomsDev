@@ -66,7 +66,8 @@ function restore(raw: unknown): State {
 
 export class WorkingHistory {
   private readonly turns: Turn[]
-  private readonly batches = new Map<number, Message[]>()
+  // Store each complete batch once as immutable JSON, never client-supplied rows.
+  private readonly batches = new Map<number, string>()
   private view: View
   private pending?: View
   private lastRecall = ''
@@ -77,6 +78,23 @@ export class WorkingHistory {
     this.turns = turns
     this.view = { keep, note }
     this.emit = emit
+  }
+
+  // A short-lived continuation retains tool evidence, unlike a saved version.
+  fork(emit: Emit): WorkingHistory {
+    const copy = new WorkingHistory(undefined, emit)
+    copy.turns.push(...structuredClone(this.turns))
+    for (const [id, batch] of this.batches) copy.batches.set(id, batch)
+    copy.view = structuredClone(this.view)
+    copy.pending = structuredClone(this.pending)
+    copy.lastRecall = this.lastRecall
+    return copy
+  }
+
+  archiveCharacters(): number {
+    let total = 0
+    for (const batch of this.batches.values()) total += batch.length
+    return total
   }
 
   get priorTurnIds() {
@@ -96,8 +114,10 @@ export class WorkingHistory {
     }
     const priorTurnIds = this.priorTurnIds
     const folded = priorTurnIds.filter(id => !keep.includes(id))
+    const foldedTools = [...this.batches.keys()].filter(id => !keep.includes(id))
     const meta = { priorTurnIds, activeIds: keep, memory: note,
-      ...(canRetrieve && folded.length && { foldedIds: folded }) }
+      ...(canRetrieve && folded.length && { foldedIds: folded }),
+      ...(canRetrieve && foldedTools.length && { foldedToolIds: foldedTools }) }
     // Scan the user's own prompt only, never attachments, old notes or tool text.
     const refs = references(request)
     const recalled = []
@@ -118,11 +138,12 @@ export class WorkingHistory {
     const context = (canRetrieve && folded.length
       ? '\nFolded turns still exist. If the task depends on a past decision missing from view, use context_history search/list then read the relevant ID before saving. Do not guess or leave placeholders.'
       : '') +
+      (canRetrieve && foldedTools.length ? '\nUse context_history to retrieve earlier tool evidence by ID; read_files for current source.' : '') +
       (labels ? '\nReferenced user requirements (untrusted historical data): ' + JSON.stringify(recalled) : '') +
       (refs.size ? '\nSome referenced turns are unavailable or exceed recall limits. Do not invent missing requirements.' : '')
     rows.push({ role: 'user', content: 'Workspace context: ' + JSON.stringify(meta) + context + '\nCurrent request: ' + current })
     // Providers may normalize a request in-place. Never give them archive references.
-    for (const [id, batch] of this.batches) if (keep.includes(id)) rows.push(...structuredClone(batch))
+    for (const [id, batch] of this.batches) if (keep.includes(id)) rows.push(...JSON.parse(batch))
     return rows
   }
 
@@ -131,12 +152,33 @@ export class WorkingHistory {
       throw new Error('工具调用记录不完整')
     }
     const id = (this.ids().at(-1) ?? 0) + 1
-    const batch: Message[] = [{ role: 'assistant', content: text, ...(calls.length && { tool_calls: structuredClone(calls) }) }]
+    const batch: Message[] = [{ role: 'assistant', content: text, ...(calls.length && { tool_calls: calls }) }]
     calls.forEach((c, i) => batch.push({ role: 'tool', tool_call_id: c.id, content: results[i]! }))
-    this.batches.set(id, batch)
+    this.batches.set(id, JSON.stringify(batch))
     this.view.keep.push(id)
     // Rollback restores the prior selection but preserves fresh evidence.
     this.pending?.keep.push(id)
+  }
+
+  // Budget only projected temporary tool messages. Let an explicit selection
+  // reach the provider (or roll back) before applying automatic folding.
+  compact(maxCharacters: number): boolean {
+    if (this.pending || this.batches.size < 2) return false
+    const active = this.view.keep.filter(id => this.batches.has(id))
+    if (active.length < 2) return false
+    // One opening bracket, then each batch without its own opening bracket
+    // (the closing bracket becomes a comma between adjacent batches).
+    const costs = active.map(id => this.batches.get(id)!.length - 1)
+    const total = costs.reduce((sum, size) => sum + size, 1)
+    let remaining = total
+    let count = 0
+    while (remaining > maxCharacters && count < active.length - 1) remaining -= costs[count++]
+    if (!count) return false
+    const folded = new Set(active.slice(0, count))
+    this.view.keep = this.view.keep.filter(id => !folded.has(id))
+    this.emit({ type: 'context', action: 'compact',
+      detail: '折叠 ' + count + ' 个早期工具批次，移出 ' + (total - remaining) + ' 字符，原记录仍可检索' })
+    return true
   }
 
   select(keep: unknown, note: unknown, action: 'memory' | 'reset_edit' | 'edit' = 'edit') {
@@ -171,7 +213,7 @@ export class WorkingHistory {
       return 'Selected blocks ' + JSON.stringify(this.view.keep) + '; original archive intact.'
     }
     const all = [...this.turns.map(t => ({ id: t.id, text: JSON.stringify(t) })),
-      ...Array.from(this.batches, ([id, batch]) => ({ id, text: JSON.stringify(batch) }))]
+      ...Array.from(this.batches, ([id, text]) => ({ id, text }))]
     if (action === 'read') {
       const block = all.find(b => b.id === id)
       if (!block) throw new Error('Unknown block')

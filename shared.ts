@@ -5,6 +5,11 @@ export const screens = {expo:'app/index.tsx',react:'src/App.tsx'} as const
 export type Screen = keyof typeof screens
 export type Target = 'app'|'web'|Screen
 export type Mode = 'build'|'plan'|'goal'
+export interface BudgetCheckpoint {
+  id:string
+  expiresAt:number
+  steps:number
+}
 export type GoalStep = {action:'click'|'fill'|'visible'|'absent'|'reload';target:string;value?:string}
 export type GoalCheck = {title:string;steps:GoalStep[]}
 export type GoalFinding = {status:'pass'|'fail'|'manual';detail:string}
@@ -33,7 +38,7 @@ export interface ProviderInfo {
 export type AgentEvent =
   | {type:'status'; text:string}
   | {type:'plan'; tasks:string[]}
-  | {type:'tool'; name:string; detail:string}
+  | {type:'tool'; name:string; detail:string; ranges?:{path:string;offset:number;length:number}[]}
   | {type:'context'; action:string; detail:string}
   | {type:'usage'; input:number; output:number; cached?:number}
   | {type:'delta'; text:string}

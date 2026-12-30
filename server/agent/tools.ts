@@ -37,25 +37,44 @@ const contextHistory: ToolPlugin = {
   run(args, { history }) { return history.manage(args) },
 }
 
+const defaultPage = 12000
+const maxRead = 40000
 const readFiles = (paths: string[]): ToolPlugin => ({
   name: 'read_files',
-  description: 'Read one or more files of the current draft. Optional offset is a character index into one file.',
+  description: 'Read a range of the current draft. Use a small limit for targeted edits. UTF-16 offset (default 0) and limit (default 12000) apply to each path, 40000 characters total. Continue a file using its nextOffset.',
   parameters: {
     type: 'object',
-    properties: { paths: { type: 'array', items: { ...text, enum: paths } }, offset: { type: 'integer' } },
+    properties: {
+      paths: { type: 'array', items: { ...text, enum: paths }, minItems: 1, maxItems: paths.length },
+      offset: { type: 'integer', minimum: 0 },
+      limit: { type: 'integer', minimum: 1, maximum: maxRead },
+    },
     required: ['paths'],
   },
-  run(args, { files, emit }) {
-    if (!Array.isArray(args.paths) || !args.paths.length || args.paths.length > paths.length ||
-        !args.paths.every(p => paths.includes(p))) throw new Error('Use known paths')
-    const offset = typeof args.offset === 'number' && Number.isSafeInteger(args.offset) && args.offset > 0 ? args.offset : 0
-    const limit = Math.floor(40000 / args.paths.length)
-    emit({ type: 'tool', name: 'read_files', detail: args.paths.join(', ') })
-    return JSON.stringify(args.paths.map(path => {
+  run({ paths: requested, offset = 0, limit = defaultPage }, { files, emit }) {
+    if (!Array.isArray(requested) || !requested.length || requested.length > paths.length ||
+        !requested.every(p => paths.includes(p))) throw new Error('Use known paths')
+    if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0 ||
+        typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > maxRead) {
+      throw new Error('Use a nonnegative integer offset and an integer limit of 1-40000')
+    }
+    const page = Math.min(limit, Math.floor(maxRead / requested.length))
+    const details: string[] = []
+    const ranges: { path: string; offset: number; length: number }[] = []
+    const results = requested.map(path => {
       const source = files[path]
-      return source === undefined ? { path, missing: true } :
-        { path, source: source.slice(offset, offset + limit), nextOffset: source.length > offset + limit ? offset + limit : undefined }
-    }))
+      if (source === undefined) {
+        details.push(path + ' 未找到')
+        return { path, missing: true }
+      }
+      const start = Math.min(offset, source.length)
+      const end = Math.min(start + page, source.length)
+      ranges.push({ path, offset: start, length: end - start })
+      details.push(path + ' [' + start + ', ' + end + ') · ' + (end - start) + ' 字符')
+      return { path, source: source.slice(start, end), nextOffset: end < source.length ? end : undefined }
+    })
+    emit({ type: 'tool', name: 'read_files', detail: details.join('；'), ranges })
+    return JSON.stringify(results)
   },
 })
 
