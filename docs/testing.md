@@ -38,19 +38,20 @@ npm run coverage
 
 ### 源码覆盖率
 
-[长任务与预算断点版本](https://github.com/qinains/AtomsDev/commit/cdf5727)的本地基线：**220 项单元与集成测试 + 119 项浏览器测试 + 39 项评测器自测 = 378 项**，无跳过。下表来自 Node 26 + Chromium 的同一次合并采集；只有前两组用于计算工作室源码覆盖率，不含评测器自测和真实模型抽测。每次提交以对应的 CI 报告为准。
+手机预览、源码阅读与受保护分享版本的本地基线：**229 项单元与集成测试 + 123 项浏览器测试 + 39 项评测器自测 = 391 项**，无跳过。下表来自 Node 26 + Chromium 的同一次合并采集；只有前两组用于计算工作室源码覆盖率，不含评测器自测和真实模型抽测。每次提交以对应的 CI 报告为准。
 
 | 指标 | 已执行 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 行 | 3074 / 3093 | 99.38% |
-| 语句 | 3845 / 3924 | 97.98% |
-| 函数 | 815 / 830 | 98.19% |
-| 分支 | 3682 / 3822 | 96.33% |
+| 行 | 3222 / 3252 | 99.07% |
+| 语句 | 4022 / 4118 | 97.66% |
+| 函数 | 847 / 865 | 97.91% |
+| 分支 | 3862 / 4019 | 96.09% |
 
 另跑 `npm run coverage`，任何测试失败或**行、语句、函数、分支任一低于 95%** 都会使检查失败。两次运行的是同一批用例，不能把数量相加。打开 `.local/coverage/index.html` 查看每个文件未命中的行和分支；机器可读结果在同目录的 `coverage-summary.json` 和 `coverage-final.json`。也可在 [CI](https://github.com/qinains/AtomsDev/actions/workflows/check.yml) 查看本次提交的 Summary 或下载 `source-coverage`（保留 14 天）。
 
 - **分母**：[采集脚本](../scripts/coverage.mjs)在临时副本对 `server/`、`shared/`、`shared.ts`、`src/` 下的 JS、TS、TSX 用 Istanbul 转译前插桩，包括未被加载的文件以及原始导入的验收驱动。按可执行语句的源码位置统计，不统计类型、声明、测试、构建与运维脚本、导出模板、依赖、样式或模型动态生成的代码。字符串中动态执行的脚本不会产生独立的源码计数。
 - **合并**：[测试钩子](../scripts/coverage-hook.mjs)收集 Node 子进程和 Chromium 文档及 iframe 的执行计数。每个文档只合并最后一次快照；Vite 构建过程不计入。插桩副本结束即清理，不替换正常构建目录，不发布到线上。
+- **Worker**：不采集独立 Worker 内部计数，入口文件仍按未覆盖计入分母。格式化和分词另有单元测试；浏览器用例断言实际高亮、格式切换、复制结果与 Worker 加载失败回退。
 - **解释**：这是工作室实现的测试覆盖率，不是生成应用的业务覆盖率，也不是生成成功率。共享的同一行代码即使只走了一条路径也可能记为已覆盖，所以分支单独设门槛。
 
 ### 回归矩阵
@@ -77,12 +78,13 @@ npm run coverage
 | [Expo](../scripts/expo.test.mjs)、[React](../scripts/react.test.mjs) 与 [手机](../scripts/expo-ui.test.mjs) / [桌面](../scripts/react-ui.test.mjs) | 320px 入口、设备框、真实 hooks 和事件、刷新、源码、组件、图标、样式、ZIP 结构和离线交互、Expo 分享副本 |
 | [工具注册](../server/plugins/catalog.test.ts) 与 [搜索](../server/agent/plugins/search-files.test.ts) | 插件按需启用、重名拒绝、增量搜索、输出边界 |
 | [网关](../server/http/app.test.ts) 与 [配额](../server/http/limits.test.ts) | 来源、输入、滚动时间窗、IPv6 分组、全局/单来源并发、重启恢复与脱敏错误 |
-| [分享存储](../server/http/shares.test.ts) | 重启后读、过期、容量、并发、无权撤销、删除、响应字段 |
+| [分享存储](../server/http/shares.test.ts) | 重启后读、过期、容量、并发、访问码与撤销权限分离、摘要保存、旧格式兼容、限频、响应字段 |
+| [格式化](../src/ui/formatSource.test.ts)、[高亮](../src/ui/sourceTokens.test.ts)、[源码浏览](../scripts/preview.test.mjs) | 语法错误与加载失败回退、原文保真、实体文本、切换格式、复制与 ZIP 不变 |
 | [预览模块](../src/preview/preview.test.ts) | HTML 合并、存储限额与消息来源、静态缩略图、独立 ZIP |
 | [工作区](../scripts/studio.test.mjs) | 多轮修改、失败与取消、上下文、历史恢复、项目管理、移动端、真实注册清单的展示契约 |
 | [交互预览](../scripts/preview.test.mjs) | 本地表单、禁止外发、特殊字符持久化、代码与预览切换、异常反馈及人工触发修复 |
 | [源码目录](../scripts/preview.test.mjs) · [Expo](../scripts/expo.test.mjs) · [React](../scripts/react.test.mjs) | 目录折叠、隐藏文件开关、选中隐藏文件后关闭开关回到入口、模板和 ZIP 内容一致、360px 窄屏选文件自动收起 |
-| [访客流程](../scripts/share.test.mjs) | 固定版本、跨浏览器存储隔离、复制、撤销、删除、跨标签页冲突与补偿撤销 |
+| [访客流程](../scripts/share.test.mjs) | 固定版本、无顶栏全屏、访问码校验与刷新、跨浏览器存储隔离、复制、撤销、删除、跨标签页冲突与补偿撤销 |
 | [任务流](../server/http/runs.test.ts) 与 [重连](../scripts/reconnect.test.mjs) | 单次付费请求、网络中断、游标续读、刷新回放、终态过期、显式取消、心跳、内存上限 |
 | [预算断点](../server/http/checkpoints.test.ts) · [浏览器](../scripts/budget-resume.test.mjs) | 相同任务绑定、额度预留、消费一次、刷新与双击、普通构建和目标阶段恢复、失效与放弃断点；不会把中间草稿提交为版本 |
 | [局部读取](../server/agent/read-files.test.ts) · [工作集](../server/agent/history.test.ts) · [真实十轮题](evals.md#长任务对照复测) | 读取区间、早期工具证据折叠、保留最近完整批次、恢复不重放，单独报告各轮调用量和终态交互 |
