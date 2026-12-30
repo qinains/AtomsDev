@@ -36,7 +36,7 @@ export class HistoryRejected extends AgentError {
   constructor(status?: number) { super('history', status) }
 }
 
-async function* events(body: ReadableStream<Uint8Array>) {
+export async function* events(body: ReadableStream<Uint8Array>) {
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
@@ -63,43 +63,75 @@ async function* events(body: ReadableStream<Uint8Array>) {
   }
 }
 
-export function chatProvider({ baseURL, apiKey, model }: Pick<AgentInput, 'baseURL' | 'apiKey' | 'model'>): Provider {
+export async function requestStream(url: string, headers: Record<string, string>, body: unknown,
+  signal: AbortSignal, customHeaders?: Record<string, string>): Promise<ReadableStream<Uint8Array>> {
+  const response = await fetch(url, {
+    method: 'POST', redirect: 'error', signal,
+    headers: { ...customHeaders, 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok || !response.body) {
+    if (response.status === 400 || response.status === 422) {
+      const error = await response.text()
+      if (/messages?\[|invalid (chat )?history|tool_call_id|tool_use_id|no tool output found for function call/i.test(error)) {
+        throw new HistoryRejected(response.status)
+      }
+    } else await response.body?.cancel().catch(() => {})
+    throw new AgentError('provider', response.status)
+  }
+  return response.body
+}
+
+export function toolProgress(emit: Emit) {
+  let lastStatus = 0
+  let size = 0
+  let sentPlan = false
+  return (name: string, args: string, newChars: number) => {
+    size += newChars
+    // A complete first "plan" array can be displayed before the file payload arrives.
+    if (!sentPlan && name === 'save_project') {
+      const plan = /^\s*\{\s*"plan"\s*:\s*(\[[^\]]{1,1000}\])/.exec(args)
+      if (plan) {
+        try {
+          const tasks = parsePlan(JSON.parse(plan[1]!))
+          if (tasks.length) {
+            emit({ type: 'plan', tasks })
+            sentPlan = true
+          }
+        } catch { /* Wait for the complete tool call. */ }
+      }
+    }
+    if (size - lastStatus >= 1000) {
+      emit({ type: 'status', text: '正在编写应用 · 已生成 ' + size.toLocaleString('zh-CN') + ' 字符' })
+      lastStatus = size
+    }
+  }
+}
+
+export function chatProvider({ baseURL, apiKey, model, headers, tokenField }: Pick<AgentInput,
+  'baseURL' | 'apiKey' | 'model' | 'headers' | 'tokenField'>): Provider {
+  const field = tokenField ?? (new URL(baseURL).hostname === 'api.openai.com' ? 'max_completion_tokens' : 'max_tokens')
   return {
     async complete({ messages, tools, maxTokens, emit, signal }) {
-      const response = await fetch(baseURL.replace(/\/+$/, '') + '/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
-        signal,
-        redirect: 'error',
-        body: JSON.stringify({
-          model, messages, max_tokens: maxTokens, stream: true,
+      const body = await requestStream(baseURL.replace(/\/+$/, '') + '/chat/completions',
+        { Authorization: 'Bearer ' + apiKey }, {
+          model, messages, [field]: maxTokens, stream: true,
           stream_options: { include_usage: true },
           ...(model.startsWith('deepseek-') && { thinking: { type: 'disabled' } }),
           tools: tools.map(def => ({ type: 'function', function: def })),
-        }),
-      })
-      if (!response.ok || !response.body) {
-        if (response.status === 400 || response.status === 422) {
-          const error = await response.text()
-          if (/message(s)?\[|invalid (chat )?history|tool_call_id/i.test(error)) {
-            throw new HistoryRejected(response.status)
-          }
-        }
-        throw new AgentError('provider', response.status)
-      }
+        }, signal, headers)
 
       const calls: ToolCall[] = []
       let text = ''
       let tokens: number | undefined
       let finish = ''
-      let lastStatus = 0
-      let size = 0
-      let sentPlan = false
-      for await (const event of events(response.body)) {
+      const progress = toolProgress(emit)
+      for await (const event of events(body)) {
         if (!event || typeof event !== 'object') throw new AgentError('malformed')
         if (event.error) throw new AgentError('stream')
         if (event.usage) {
-          const { prompt_tokens: input, completion_tokens: output, prompt_cache_hit_tokens: cached } = event.usage
+          const { prompt_tokens: input, completion_tokens: output } = event.usage
+          const cached = event.usage.prompt_cache_hit_tokens ?? event.usage.prompt_tokens_details?.cached_tokens
           if (Number.isSafeInteger(input) && input >= 0 && Number.isSafeInteger(output) && output >= 0) {
             tokens = output
             emit({ type: 'usage', input, output,
@@ -126,24 +158,7 @@ export function chatProvider({ baseURL, apiKey, model }: Pick<AgentInput, 'baseU
           fn.name += fragment.function?.name || ''
           const part = fragment.function?.arguments ?? ''
           fn.arguments += part
-          size += part.length
-          // A complete first "plan" array can be displayed before the file payload arrives.
-          if (!sentPlan && fn.name === 'save_project') {
-            const plan = /^\s*\{\s*"plan"\s*:\s*(\[[^\]]{1,1000}\])/.exec(fn.arguments)
-            if (plan) {
-              try {
-                const tasks = parsePlan(JSON.parse(plan[1]!))
-                if (tasks.length) {
-                  emit({ type: 'plan', tasks })
-                  sentPlan = true
-                }
-              } catch { /* Wait for the complete tool call. */ }
-            }
-          }
-          if (size - lastStatus >= 1000) {
-            emit({ type: 'status', text: '正在编写应用 · 已生成 ' + size.toLocaleString('zh-CN') + ' 字符' })
-            lastStatus = size
-          }
+          progress(fn.name, fn.arguments, part.length)
         }
       }
       if (!['stop', 'tool_calls', 'length'].includes(finish)) throw new AgentError('stream')

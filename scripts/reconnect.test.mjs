@@ -81,6 +81,14 @@ test('lost initial response never repeats POST; missing run keeps a retryable dr
   assert.equal(await page.locator('#idea').inputValue(),'请保留本次修改')
 })
 
+test('a missing model configuration is not mistaken for a network failure or lost run',async t=>{
+  const {page,calls}=await studio(t,route=>route.fulfill({status:503,
+    json:{code:'unconfigured',message:'服务端未配置模型密钥。'}}))
+  await page.getByRole('alert').getByText(/未配置模型密钥/).waitFor()
+  assert.deepEqual(calls.map(c=>c.method),['POST'])
+  assert.equal(await page.locator('#idea').inputValue(),'请保留本次修改')
+})
+
 test('user stop explicitly cancels the active server task and prevents reload replay',async t=>{
   const gate=Promise.withResolvers()
   t.after(gate.resolve)

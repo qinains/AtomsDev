@@ -24,7 +24,9 @@ npm run verify
 | --- | --- |
 | [Agent](../server/agent/agent.test.ts) | 工具选择、增量编辑、取消、配额、异常草稿与有限重试 |
 | [历史](../server/agent/history.test.ts) | 顺序与完整批次、调用不重放、撤回未接受的编辑、原档案不可被检查点反向修改、容量边界 |
-| [协议](../server/agent/provider.test.ts) | SSE 分片、UTF-8、并行调用、缓存字段、响应损坏与断流 |
+| [Chat](../server/agent/provider.test.ts)、[Responses](../server/agent/responses.test.ts)、[Messages](../server/agent/anthropic.test.ts) | SSE 分片、UTF-8、并行调用、缓存字段、完整工具批次回放、响应损坏与断流 |
+| [服务端模型配置](../server/http/providers.test.ts) 与 [真实回环上游](../server/http/provider-wire.test.ts) | ID 白名单、默认值、敏感字段隔离、错误配置、User-Agent 和环境变量头、三协议完整生成、共享配额 |
+| [模型切换](../scripts/providers.test.mjs) | 选择持久化、不同协议复用同型号、双标签页接回原模型、失效选项回退与移动端交互 |
 | [校验](../server/agent/validate.test.ts) | 文件清单、依赖、按钮和脚本语法、内联事件处理器 |
 | [工具注册](../server/plugins/catalog.test.ts) 与 [搜索](../server/agent/plugins/search-files.test.ts) | 插件按需启用、重名拒绝、增量搜索、输出边界 |
 | [网关](../server/http/app.test.ts) 与 [配额](../server/http/limits.test.ts) | 来源、输入、滚动时间窗、IPv6 分组、全局/单来源并发、重启恢复与脱敏错误 |

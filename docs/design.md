@@ -41,7 +41,7 @@
 
 | 接口 | 注册/实现 | 扩展方式 |
 | --- | --- | --- |
-| Provider | [provider.ts](../server/agent/provider.ts) | 实现 complete，统一流式事件、调用 ID、usage 和错误类型；通过 generate 的第三个参数传入 |
+| Provider | [注册表](../server/providers.ts) 和 [接口](../server/agent/provider.ts) | [配置](providers.md) Chat、Responses、Messages，独立地址、Key 和请求头；适配器实现 complete，统一流式事件、调用 ID、usage 和错误类型 |
 | ToolPlugin | [插件目录](../server/plugins/catalog.ts) | 实现 JSON Schema 和 run，注册文件检索、结构提取等插件。模型和 UI 共享同一份启用清单，见[扩展指南](plugins.md) |
 | Renderer | [render.ts](../src/preview/render.ts) | 按优先级添加 supports/render，输出 HTML、样式与脚本，复用同一预览策略、存储和 ZIP 管线 |
 

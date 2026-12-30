@@ -17,6 +17,9 @@ export interface Project {
   currentId:string
 }
 export interface AppProps {
+  providers:import('../shared').ProviderInfo[]
+  providerId:string
+  selectProvider:(id:string)=>void
   tools:import('../shared').ToolInfo[]
   shareName:string
   shares:ShareLink[] // for this project, most recent first

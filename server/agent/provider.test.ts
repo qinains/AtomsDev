@@ -8,6 +8,22 @@ const provider = chatProvider({ baseURL: 'https://provider.invalid/', apiKey: 'f
 const request = {
   messages: [], tools: [], maxTokens: 1000, signal: new AbortController().signal, emit: (_: AgentEvent) => {},
 }
+
+test('OpenAI Chat uses current token limit, reports cache hits and supports explicit legacy mode', async t=>{
+  const config={baseURL:'https://api.openai.com/v1',model:'gpt-test',apiKey:'fixture-only'}
+  const events:AgentEvent[]=[]
+  const bodies:Record<string,unknown>[]=[]
+  t.mock.method(globalThis,'fetch',async (_url:string, init:RequestInit)=>{
+    bodies.push(JSON.parse(String(init.body)))
+    return stream([{choices:[{finish_reason:'stop'}],
+      usage:{prompt_tokens:120,completion_tokens:10,prompt_tokens_details:{cached_tokens:95}}}])
+  })
+  await chatProvider(config).complete({...request,emit:e=>events.push(e)})
+  await chatProvider({...config,tokenField:'max_tokens'}).complete(request)
+  assert.deepEqual(bodies.map(b=>[b.max_tokens,b.max_completion_tokens,b.thinking]),
+    [[undefined,1000,undefined],[1000,undefined,undefined]])
+  assert.deepEqual(events,[{type:'usage',input:120,output:10,cached:95}])
+})
 const stream = (rows: object[]) => {
   const data = rows.map(r => 'data: ' + JSON.stringify(r) + '\r\n\r\n').join('') + 'data: [DONE]'
   const bytes = new TextEncoder().encode(data)
@@ -18,6 +34,22 @@ const stream = (rows: object[]) => {
     },
   }))
 }
+
+test('custom gateway headers stay local to the configured provider and preserve JSON auth',async t=>{
+  const headers={'User-Agent':'AtomsDev/1.0 (claude-compatible)','X-Project':'studio'}
+  const seen:Headers[]=[]
+  t.mock.method(globalThis,'fetch',async (_url:string, init:RequestInit)=>{
+    seen.push(new Headers(init.headers))
+    return stream([{choices:[{finish_reason:'stop'}]}])
+  })
+  await chatProvider({baseURL:'https://test.invalid',apiKey:'other',model:'test',headers}).complete(request)
+  await provider.complete(request)
+  assert.equal(seen[0].get('user-agent'),headers['User-Agent'])
+  assert.equal(seen[0].get('x-project'),'studio')
+  assert.equal(seen[0].get('authorization'),'Bearer other')
+  assert.equal(seen[0].get('content-type'),'application/json')
+  assert.equal(seen[1].get('x-project'),null)
+})
 
 test('stream merges split UTF-8 SSE events, parallel function arguments, plan and usage; never emits reasoning', async () => {
   const original = globalThis.fetch

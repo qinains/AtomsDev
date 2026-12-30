@@ -95,9 +95,27 @@ small { font-size:12px; color:var(--muted) }
 .composer textarea::placeholder { color:#93918d }
 .compose-controls,.model { display:flex; align-items:center; min-width:0 }
 .compose-controls { gap:14px }
-.model { gap:7px; color:#6b6964; font-weight:600; font-size:13px }
+.model { gap:7px; color:#6b6964; font-weight:600; font-size:13px; padding:7px; margin-left:-7px; border-radius:9px }
+.model:hover:enabled { color:var(--ink); background:var(--soft) }
+.model:disabled { opacity:.78 }
 .model span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.model svg { color:var(--orange) }
+.model svg:first-child { color:var(--orange) }
+.provider-picker p { font-size:13px; margin:0 0 15px }
+.provider-option {
+  width:100%; display:grid; grid-template-columns:1fr auto;
+  padding:13px 15px; gap:4px 12px; text-align:left; overflow-wrap:anywhere;
+  margin-top:10px; border:1px solid var(--line); border-radius:14px;
+}
+.provider-option:hover { background:var(--paper); border-color:#c3bfb9 }
+.provider-option[aria-pressed=true] { border-color:#ffb28b; background:#fff8f2 }
+.provider-option span { grid-column:1; font-size:13px; font-weight:600; color:#5f5b52 }
+.provider-option small { width:fit-content; font-size:11px; font-weight:600; background:#2116080b; color:#635f57; padding:2px 6px; border-radius:5px }
+.provider-option .selection-mark { grid-column:2; grid-row:1/4; width:19px; height:19px; display:grid; place-items:center; border-radius:50%; border:1px solid #d5d2cd }
+.provider-option[aria-pressed=true] .selection-mark { color:white; background:var(--orange); border-color:var(--orange) }
+.provider-guide { border-top:1px solid var(--line); padding-top:13px; margin-top:17px }
+.provider-guide p { margin-bottom:7px; font-size:12px }
+.provider-guide a { display:inline-flex; gap:4px; align-items:center; font-size:13px; color:var(--ink); font-weight:650; text-decoration:none }
+.provider-guide a:hover { color:var(--orange) }
 .offline-status { display:flex; align-items:center; gap:5px; font-size:12px; font-weight:550; color:#945012 }
 .offline-status ~ .shortcut { font-size:0 }
 .offline-status ~ .send:disabled { background:#dedbd6; color:#68645e; box-shadow:none; border-color:transparent }
@@ -374,7 +392,7 @@ dialog::backdrop { background:#25201944; backdrop-filter:blur(4px) }
   .pitch p { font-size:12px }
   .nav-actions { gap:0 }
   .send { padding:0 10px; gap:4px }
-  .model { font-size:11px }
+  .model { font-size:11px; gap:4px; padding-right:2px }
   .project-title svg { display:none }
 }
 @media (prefers-reduced-motion:reduce) {

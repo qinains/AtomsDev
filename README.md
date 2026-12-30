@@ -1,6 +1,6 @@
 # AtomsDev · AI 应用工作室
 
-[在线体验](https://atomsdev.lninl.com) · [实现与验收说明](docs/design.md) · [测试矩阵](docs/testing.md) · [插件开发](docs/plugins.md) · [预览与导出](src/preview/README.md)
+[在线体验](https://atomsdev.lninl.com) · [实现与验收说明](docs/design.md) · [测试矩阵](docs/testing.md) · [模型与请求头](docs/providers.md) · [插件开发](docs/plugins.md) · [预览与导出](src/preview/README.md)
 
 用自然语言生成可交互的单页应用。在同一个工作区试用、提出修改、检查代码、回退版本或下载完整 ZIP。无需注册，第一次访问可直接点击示例填入需求。
 
@@ -14,6 +14,8 @@
 4. 切换到手机宽度和代码视图，在 **历史版本** 恢复 V1。恢复会创建新版本，不会删除 V2；应用数据不随代码回滚。
 5. 下载源码，审核后打开 ZIP 根目录的 `index.html`。原始文件同时保存在 `source/`。
 6. 点击 **分享**，确认公开名称后创建 14 天有效的链接。用另一个浏览器打开，可操作快照或复制到独立工作区。回到原项目即可撤销链接。
+
+**切换模型**：点击输入框左下角，选择已配置的模型。支持 OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages。线上示例的三个协议均由 DeepSeek Flash 提供。切换后可以继续修改同一个项目，不改变已启动的任务。
 
 **查看扩展**：首页「使用帮助」和工作区「上下文」均可展开「扩展能力」，查看实际加载的模型、工具和渲染器。通过环境配置启停工具，无需改动 Agent 循环。
 
@@ -33,6 +35,8 @@ npm run dev
 ```
 
 打开 Vite 输出的地址。也可在环境中提供密钥，不创建文件。默认模型为 `deepseek-flash`，可用 `MODEL`、`MODEL_BASE_URL` 设置兼容的 Chat Completions 接口，需支持流式工具调用与 usage。
+
+多模型模式：在 `.env` 设置 `AI_PROVIDERS_FILE=deploy/providers.deepseek.json` 即可用同一个 DeepSeek Key 体验三种协议。其他厂商、独立 Key、Coding Plan 的 User-Agent 和自定义 Header 见[配置示例](docs/providers.md)。
 
 ```bash
 npm test          # 离线，无需密钥

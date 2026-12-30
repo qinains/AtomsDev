@@ -23,7 +23,7 @@ function delay(ms:number,signal:AbortSignal) {
 }
 
 export async function generate(prompt:string, base:Version|null, signal:AbortSignal,
-  notify:(e:AgentEvent)=>void, id:string, resume:boolean):Promise<AgentResult> {
+  notify:(e:AgentEvent)=>void, id:string, resume:boolean, providerId?:string):Promise<AgentResult> {
   const identity={'X-Run-Id':id}
   const cancel=()=>{
     void fetch(endpoint,{method:'DELETE',headers:identity,keepalive:true}).catch(()=>{})
@@ -62,19 +62,19 @@ export async function generate(prompt:string, base:Version|null, signal:AbortSig
       // Never replay the paid POST, even when its initial response is lost.
       const options:RequestInit=first ? {
         method:'POST',headers:{...identity,'content-type':'application/json'},
-        body:JSON.stringify({prompt,files:base?.files??{},state:base?.state})
+        body:JSON.stringify({prompt,files:base?.files??{},state:base?.state,providerId})
       } : {method:'GET',headers:{...identity,'X-Run-Cursor':String(cursor)},cache:'no-store'}
       const reconnect=!first
       first=false
       try {
         const response=await fetch(endpoint,{...options,signal:connection})
         if(!response.ok || !response.body) {
-          if(response.status>=502) throw Error('gateway')
+          const data=await response.json().catch(()=>({}))
+          if(response.status>=502 && data?.code!=='unconfigured') throw Error('gateway')
           if(reconnect && response.status===404) {
             throw new TerminalError('生成连接中断，原任务已失效。需求已保留，可手动重试。')
           }
-          const data=await response.json().catch(()=>({}))
-          throw new TerminalError(data.message||'生成服务暂时不可用，请稍后重试。')
+          throw new TerminalError(data?.message||'生成服务暂时不可用，请稍后重试。')
         }
         const reader=response.body.pipeThrough(new TextDecoderStream()).getReader()
         let buffer=''

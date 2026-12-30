@@ -41,7 +41,7 @@ const plugins = catalog(env.ENABLED_PLUGINS, [{label:'统计文件数量',tool:c
 
 | 需求 | 改动范围 | 契约测试 |
 | --- | --- | --- |
-| 兼容 Chat Completions 的模型 | 服务端地址、密钥、模型 ID | [SSE 测试](../server/agent/provider.test.ts) |
+| 兼容 Chat Completions、Responses、Anthropic Messages 的模型 | [服务端配置](providers.md)协议、地址、模型、密钥与自定义 Header；不需要修改代码 | [请求契约](../server/http/provider-wire.test.ts) |
 | 不同协议或私有推理服务 | 实现 Provider.complete 并在 generate 第三个参数中注入 provider，统一错误与用量 | [Agent 测试](../server/agent/agent.test.ts) |
 | 将已有格式转换为网页 | 注册可信 Renderer，输出 HTML、CSS、JS；预览和 ZIP 共用 | [预览测试](../src/preview/preview.test.ts) |
 | 支持新文件类型或 npm 编译 | **不止注册**：需扩展文件白名单、校验、导出清单与隔离编译环境 | 增加构建、预览与导出一致性测试 |

@@ -3,12 +3,14 @@ import {readFile} from 'node:fs/promises'
 import type {AgentEvent,AgentInput,AgentResult} from '../../shared.js'
 import {checkSize} from '../agent/validate.js'
 import {AgentError} from '../agent/errors.js'
+import type {ProviderRegistry} from '../providers.js'
 import {RunLimits} from './limits.js'
 import {RunPool,type ReplayOptions,type RunStream} from './runs.js'
 import type {Snapshots} from './shares.js'
 
 type Runner = (input:AgentInput, emit:(e:AgentEvent)=>void)=>Promise<AgentResult>
-type Config = Pick<AgentInput,'apiKey'|'model'|'baseURL'> & {
+type Config = {
+  providers:ProviderRegistry
   origin?:string; trustProxy:boolean; timeout:number; limits:RunLimits; replay?:ReplayOptions
   shares?:Snapshots; tools?:import('../../shared.js').ToolInfo[]
 }
@@ -31,11 +33,11 @@ async function body(req:IncomingMessage) {
   return JSON.parse(Buffer.concat(parts).toString())
 }
 async function readInput(req:IncomingMessage) {
-  const {prompt,files={},state} = await body(req)
+  const {prompt,files={},state,providerId} = await body(req)
   if (typeof prompt!=='string' || !prompt.trim() || prompt.length>4000 ||
     !files || typeof files!=='object' || Array.isArray(files)) return null
   checkSize(files)
-  return {prompt:prompt.trim(),files,state}
+  return {prompt:prompt.trim(),files,state,providerId}
 }
 
 function client(req:IncomingMessage,config:Config) {
@@ -73,7 +75,7 @@ function subscribe(res:ServerResponse,stream:RunStream,cursor:number) {
 }
 
 async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run:Runner,pool:RunPool) {
-  const {origin,apiKey,model,baseURL,limits} = config
+  const {origin,providers,limits} = config
   const id = req.headers['x-run-id']
   const method=req.method
   if (method!=='POST' && (!id || (method!=='GET' && method!=='DELETE'))) return json(res,405,{message:'请使用 POST'})
@@ -97,7 +99,6 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
     return subscribe(res,stream,Number(cursor))
   }
   if (req.headers['content-type']?.split(';')[0]!=='application/json') return json(res,415,{message:'需要 JSON 请求。'})
-  if (!apiKey) return json(res,503,{message:'服务端未配置模型密钥。'})
   const input = await readInput(req).catch(()=>null)
   if (!input) return json(res,400,{message:'需求或文件无效。请检查文件格式及项目大小。'})
   // Admission is synchronous after the final await: concurrent POST retries
@@ -105,8 +106,12 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
   if(id) {
     const existing=pool.get(id)
     if(existing) return subscribe(res,existing,0)
-    if(pool.full) return json(res,429,{message:'请求繁忙，请稍后再试。'})
   }
+  const {providerId,...task}=input
+  if (!providers.manifest.providers.length) return json(res,503,{code:'unconfigured',message:'服务端未配置模型密钥。'})
+  const connection=providers.resolve(providerId)
+  if (!connection) return json(res,400,{message:'所选模型不可用，请刷新后选择其他模型。'})
+  if(id && pool.full) return json(res,429,{message:'请求繁忙，请稍后再试。'})
   const release = limits.reserve(client(req,config))
   if (!release) return json(res,429,{message:'请求繁忙或已达到体验额度，请稍后再试。'})
   const stream=pool.start(id,config.timeout,release)
@@ -116,7 +121,7 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
     subscribe(res,stream,0)
     stream.send({type:'status',text:'正在理解需求'})
     stream.signal.throwIfAborted()
-    const result = await run({...input,apiKey,baseURL,model,signal:stream.signal},event=>{
+    const result = await run({...task,...connection,signal:stream.signal},event=>{
       if(event.type==='usage') {
         stats.calls++
         stats.input+=event.input
@@ -148,7 +153,7 @@ async function handle(req:IncomingMessage,res:ServerResponse,config:Config,run:R
   res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()')
   // srcdoc inherits these directives; the renderer applies an additional, stricter CSP.
   res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src data: blob:")
-  if (path==='/api/config') return json(res,200,{model:config.model,tools:config.tools})
+  if (path==='/api/config') return json(res,200,{...config.providers.manifest,tools:config.tools})
   if (path==='/api/generate') return generate(req,res,config,run,pool)
   const route=/^\/api\/shares(?:\/([\w-]{24}))?$/.exec(path)
   if(route && config.shares) return share(req,res,config,route[1])

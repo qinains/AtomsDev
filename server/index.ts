@@ -4,6 +4,7 @@ import {catalog} from './plugins/catalog.js'
 import {studioServer} from './http/app.js'
 import {RunLimits} from './http/limits.js'
 import {Snapshots} from './http/shares.js'
+import {providerRegistry} from './providers.js'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 const env = process.env
@@ -21,9 +22,7 @@ setInterval(clean,3600000).unref()
 const api = studioServer({
   shares,
   tools:plugins.manifest,
-  apiKey:env.DEEPSEEK_API_KEY||'',
-  baseURL:env.MODEL_BASE_URL||'https://api.deepseek.com',
-  model:env.MODEL||'deepseek-flash',
+  providers:providerRegistry(env),
   trustProxy:env.TRUST_PROXY==='1',
   origin:env.PUBLIC_ORIGIN,
   timeout:240000,

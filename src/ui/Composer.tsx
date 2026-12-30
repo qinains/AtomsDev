@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
-import { ArrowUp, BrainCircuit, Layers3, RotateCcw, Square, WifiOff, X } from 'lucide-react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowUp, ArrowUpRight, BrainCircuit, Check, ChevronDown, Layers3, RotateCcw, Square, WifiOff, X } from 'lucide-react'
 import type { AppProps } from '../contract'
+import { Overlay } from './Overlay'
 
 export function when(timestamp: number) {
   return new Date(timestamp).toLocaleString('zh-CN', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})
@@ -44,9 +45,41 @@ function Problem({app,online,retry}: {app: AppProps; online:boolean; retry:()=>v
   </div>
 }
 
+const protocolNames = {
+  chat:'Chat Completions',
+  responses:'Responses',
+  anthropic:'Anthropic Messages',
+}
+
+function ModelPicker({app,close}:{app:AppProps;close:()=>void}) {
+  return <Overlay title="选择模型" close={close}>
+    <div className="provider-picker">
+      <p>从服务器已配置的模型中选择。切换仅影响后续生成，不会改写已有版本。</p>
+      {app.providers.map(provider=>{
+        const selected=app.providerId===provider.id
+        return <button key={provider.id} aria-pressed={selected} className="provider-option"
+          disabled={Boolean(app.run)} onClick={()=>{app.selectProvider(provider.id);close()}}>
+          <strong>{provider.label}</strong>
+          <span>{provider.model}</span>
+          <small>{protocolNames[provider.protocol]}</small>
+          <span className="selection-mark">{selected && <Check size={14} strokeWidth={2.5}/>}</span>
+        </button>
+      })}
+      <div className="provider-guide">
+        {app.providers.length===1 && <p>当前仅启用一个模型。管理员可在服务端配置更多模型，密钥无需交给浏览器。</p>}
+        <a href="https://github.com/qinains/AtomsDev/blob/main/docs/providers.md"
+          target="_blank" rel="noopener noreferrer">模型配置指南<ArrowUpRight size={14}/></a>
+      </div>
+    </div>
+  </Overlay>
+}
+
 export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
   const { project, run, draft, setDraft, submit, model, current } = app
   useTabDraft(app)
+  const [choosing,choose]=useState(false)
+  const profiles=app.providers.filter(provider=>provider.model===model)
+  const label=profiles.length>1 ? profiles.find(provider=>provider.id===app.providerId)?.label : model
   const online=useSyncExternalStore(networkStatus,()=>navigator.onLine)
   const ready=online && !run && draft.trim().length>0 && draft.length<=4000
   const send = () => {
@@ -65,7 +98,11 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
           }
         }}/>
       <div className="compose-controls">
-        {online ? <div className="model" title={model}><BrainCircuit size={17}/><span>{model || 'AI Agent'}</span></div>
+        {online ? <button className="model" title={model} type="button" aria-label="选择模型"
+          aria-description={label} aria-haspopup="dialog" aria-expanded={choosing} disabled={Boolean(run) || !app.providers.length}
+          onClick={()=>choose(true)}>
+          <BrainCircuit size={17}/><span>{label || model || 'AI Agent'}</span>{!!app.providers.length && <ChevronDown size={14}/>}
+        </button>
           : <div className="offline-status" role="status"><WifiOff size={16}/>离线 · 联网后可发送</div>}
         {project && inspect && <button type="button" className="icon usage-button" title="上下文详情" aria-label="上下文详情" onClick={inspect}>
           <Layers3/>{last && last.type==='usage' ? last.input.toLocaleString('en-US') : null}
@@ -78,5 +115,6 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
       </div>
     </form>
     <Problem app={app} online={online} retry={send}/>
+    {choosing && <ModelPicker app={app} close={()=>choose(false)}/>}
   </>
 }

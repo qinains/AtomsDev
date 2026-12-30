@@ -7,11 +7,12 @@ import {studioServer} from '../server/http/app.js'
 import {Snapshots} from '../server/http/shares.js'
 import {RunLimits} from '../server/http/limits.js'
 import {catalog} from '../server/plugins/catalog.js'
+import {providerRegistry} from '../server/providers.js'
 
 // Use the production HTTP shell but never a real credential or a fixed port.
 const dir=await mkdtemp(join(tmpdir(),'atoms-e2e-'))
 const server=studioServer({shares:new Snapshots(dir),tools:catalog().manifest,
-  apiKey:'',baseURL:'',model:'fixture',trustProxy:false,timeout:1000,
+  providers:providerRegistry({}),trustProxy:false,timeout:1000,
   limits:new RunLimits({concurrent:1,hourly:1,daily:1})},async()=>{throw Error('Generation is disabled')})
 try {
   server.listen(0,'127.0.0.1')

@@ -1,0 +1,29 @@
+[
+  {
+    "id": "deepseek",
+    "label": "DeepSeek Chat",
+    "protocol": "chat",
+    "model": "deepseek-flash",
+    "baseURL": "https://api.deepseek.com",
+    "apiKeyEnv": "DEEPSEEK_API_KEY"
+  },
+  {
+    "id": "deepseek-responses",
+    "label": "DeepSeek Responses",
+    "protocol": "responses",
+    "model": "deepseek-flash",
+    "baseURL": "https://api.deepseek.com",
+    "apiKeyEnv": "DEEPSEEK_API_KEY"
+  },
+  {
+    "id": "deepseek-messages",
+    "label": "DeepSeek Messages",
+    "protocol": "anthropic",
+    "model": "deepseek-flash",
+    "baseURL": "https://api.deepseek.com/anthropic/v1",
+    "apiKeyEnv": "DEEPSEEK_API_KEY",
+    "headers": {
+      "User-Agent": "AtomsDev/1.0 (Coding Agent; claude-compatible)"
+    }
+  }
+]

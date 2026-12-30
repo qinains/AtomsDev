@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRight, ArrowUpRight, Boxes, Check, ChevronDown, ChevronLeft,
   CircleHelp, Clock3, Download, FileCode2, FolderOpen, History, Layers3, Loader,
-  MessageSquareText, PencilLine, Plus, Search, Share2, Trash2, X,
+  MessageSquareText, PencilLine, Plus, Search, Share2, Trash2,
 } from 'lucide-react'
 import type { AgentEvent, AppProps, Project } from '../contract'
 import { Preview, downloadProject, renderers } from '../preview'
 import { DashboardArt, FocusArt, Mark, Sculpture, TravelArt } from './Art'
 import { Workspace } from './Workspace'
 import { Composer, when } from './Composer'
+import { Overlay } from './Overlay'
 import { SharePanel } from './SharePanel'
 import '@fontsource-variable/manrope'
 import './styles.css'
@@ -116,22 +116,6 @@ function Header({app, show}:{app:AppProps; show:Show}) {
   </header>
 }
 
-function Overlay({children, title, close}: {children:ReactNode; title:string; close:()=>void}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(()=>{
-    const dialog = ref.current!
-    dialog.showModal()
-    dialog.querySelector<HTMLInputElement>('input:not([readonly])')?.focus()
-    return ()=>dialog.close()
-  },[])
-  return <dialog ref={ref} aria-label={title} onCancel={close} onClick={e=>{if(e.target===ref.current) close()}}>
-    <div className="dialog-card">
-      <div className="dialog-top"><h2>{title}</h2><button className="icon" title="关闭" onClick={close}><X/></button></div>
-      {children}
-    </div>
-  </dialog>
-}
-
 type Usage = Extract<AgentEvent,{type:'usage'}>
 type Memory = {
   turns: {id:number; request:string; reply:string}[]
@@ -164,6 +148,7 @@ function WorkingMemory({state}: {state:unknown}) {
 
 function Extensions({app}:{app:AppProps}) {
   const tools=app.tools ?? []
+  const active=app.providers?.find(p=>p.id===app.providerId)
   return <details className="extensions" onToggle={e=>{
     if (e.currentTarget.open) e.currentTarget.scrollIntoView({block:'nearest'})
   }}>
@@ -172,6 +157,7 @@ function Extensions({app}:{app:AppProps}) {
       <small>{tools.length} 个工具</small><ChevronDown size={16}/>
     </summary>
     <dl>
+      {active && <div><dt>配置</dt><dd>{active.label}</dd></div>}
       <div><dt>模型</dt><dd>{app.model}</dd></div>
       <div><dt>渲染器</dt><dd>{renderers.map(renderer=><code key={renderer.id}>{renderer.id}</code>)}</dd></div>
     </dl>
@@ -279,7 +265,7 @@ export default function App(app:AppProps) {
   useEffect(()=>{
     show(null)
     function shortcuts(e:KeyboardEvent) {
-      if(!app.project && (e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='k') {
+      if(!app.project && !document.querySelector('dialog[open]') && (e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='k') {
         e.preventDefault()
         show({kind:'search'})
       }

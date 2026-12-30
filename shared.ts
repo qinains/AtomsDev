@@ -1,5 +1,11 @@
 export type Files = Record<string, string>
 export interface ToolInfo {name:string; label:string; plugin:boolean}
+export interface ProviderInfo {
+  id:string
+  label:string
+  model:string
+  protocol:'chat'|'responses'|'anthropic'
+}
 export type AgentEvent =
   | {type:'status'; text:string}
   | {type:'plan'; tasks:string[]}
@@ -16,6 +22,9 @@ export interface AgentInput {
   apiKey:string
   baseURL:string
   model:string
+  protocol?:ProviderInfo['protocol']
+  tokenField?:'max_tokens'|'max_completion_tokens'
+  headers?:Record<string,string>
   signal:AbortSignal
 }
 

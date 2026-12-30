@@ -10,6 +10,10 @@ import type { AgentEvent, AppProps, Version } from './contract'
 const uuid = () => crypto.randomUUID()
 const routeId = () => location.hash.slice(1)
 const timestamp = (row:Entry) => Math.max(Date.now(),row.updatedAt+1)
+const providerKey='atomsdev.provider'
+function savedProvider() {
+  try {return localStorage.getItem(providerKey) || ''} catch {return ''}
+}
 
 function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   const [projects,setProjects] = useState(initial)
@@ -18,14 +22,27 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   const current = project?.versions.find(v=>v.id===project.currentId) ?? null
   const [draft,setDraft] = useState(project?.pending ?? '')
   const [error,setError] = useState(bootError)
-  const [model,setModel] = useState('DeepSeek')
+  const [defaultModel,setDefaultModel] = useState('DeepSeek')
+  const [providers,setProviders] = useState<AppProps['providers']>([])
+  const [selected,setSelected] = useState(savedProvider)
   const [tools,setTools] = useState<AppProps['tools']>([])
   const [run,setRun] = useState<AppProps['run']>(null)
   const busy = useRef<AbortController|null>(null)
+  const providerId = (run && project?.runProviderId) || selected
+  const model = providers.find(p=>p.id===providerId)?.model ?? defaultModel
+
+  function selectProvider(key:string) {
+    if(busy.current || !providers.some(p=>p.id===key)) return
+    setSelected(key)
+    try {localStorage.setItem(providerKey,key)} catch { /* Session-only preference. */ }
+  }
 
   useEffect(()=>{
     fetch('/api/config').then(r=>r.json()).then(data=>{
-      setModel(data.model)
+      const available:AppProps['providers']=data.providers??[]
+      setProviders(available)
+      setSelected(id=>available.some(p=>p.id===id) ? id : data.defaultProvider??'')
+      setDefaultModel(data.model)
       setTools(data.tools??[])
     }).catch(()=>{})
   },[])
@@ -105,7 +122,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   }
 
   function append(row:Entry,version:Version) {
-    return save({...row,updatedAt:timestamp(row),pending:undefined,runId:undefined,
+    return save({...row,updatedAt:timestamp(row),pending:undefined,runId:undefined,runProviderId:undefined,
       versions:[...row.versions,version],currentId:version.id},row)
   }
 
@@ -136,7 +153,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     const base = project ?? {id:uuid(),name:Array.from(prompt.replace(/\s+/g,' ')).slice(0,24).join(''),
       updatedAt:0,versions:[],currentId:''}
     const row:Entry = resume && project ? project :
-      {...base,pending:prompt,runId:uuid(),updatedAt:timestamp(base)}
+      {...base,pending:prompt,runId:uuid(),runProviderId:selected||undefined,updatedAt:timestamp(base)}
     setError(null)
     setRun({prompt,events:[],text:''})
     setDraft('')
@@ -154,14 +171,14 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
         setRun(prev=>prev && (event.type==='delta'
           ? {...prev,text:prev.text+event.text}
           : {...prev,events:[...prev.events,event]}))
-      },row.runId!,resume)
+      },row.runId!,resume,row.runProviderId)
       controller.signal.throwIfAborted()
       await append(row,{id:uuid(),createdAt:Date.now(),prompt,events,...result})
     } catch(e) {
       setDraft(prompt)
       if (!controller.signal.aborted) failure(e)
       if(persisted && !(e instanceof ReconnectTimeout)) {
-        await save({...row,runId:undefined,updatedAt:timestamp(row)},row).catch(failure)
+        await save({...row,runId:undefined,runProviderId:undefined,updatedAt:timestamp(row)},row).catch(failure)
       }
     } finally {
       busy.current = null
@@ -169,7 +186,8 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     }
   }
 
-  return <App {...{projects,project,current,draft,setDraft,run,error,model,rename,remove,submit,restore,shares,publish,revoke,shareName,tools}}
+  return <App {...{projects,project,current,draft,setDraft,run,error,model,providers,providerId,selectProvider,
+    rename,remove,submit,restore,shares,publish,revoke,shareName,tools}}
     open={navigate} home={()=>navigate('')} stop={()=>busy.current?.abort()} dismissError={()=>setError(null)} />
 }
 

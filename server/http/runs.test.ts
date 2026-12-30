@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { studioServer } from './app.js'
+import { providerRegistry } from '../providers.js'
 import { RunLimits } from './limits.js'
 
 const origin = 'https://studio.example'
@@ -17,7 +18,7 @@ async function fixture(t: TestContext, options: { timeout?: number; ttl?: number
   const stopped = new Promise<void>(resolve => { onAbort = resolve })
   const wait = new Promise<void>(resolve => { finish = resolve })
   const server = studioServer({
-    apiKey: 'fixture-only', baseURL: '', model: 'test', trustProxy: false, origin,
+    providers: providerRegistry({DEEPSEEK_API_KEY:'fixture-only',MODEL:'test'}), trustProxy: false, origin,
     timeout: options.timeout ?? 3000, replay: options,
     limits: new RunLimits({ concurrent: 1, hourly: options.quota ?? 1, daily: options.quota ?? 1 }),
   }, async (input, emit) => {

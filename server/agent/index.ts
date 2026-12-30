@@ -2,6 +2,8 @@ import type { AgentInput, AgentResult } from '../../shared.js'
 import { AgentError, type FailureCode } from './errors.js'
 import { WorkingHistory } from './history.js'
 import { chatProvider, HistoryRejected, type Emit, type Provider } from './provider.js'
+import { responsesProvider } from './responses.js'
+import { anthropicProvider } from './anthropic.js'
 import { coreTools, type ToolPlugin, type Workspace } from './tools.js'
 import { checkSize } from './validate.js'
 export { AgentError } from './errors.js'
@@ -17,6 +19,8 @@ You control your working context. priorTurnIds are original request/reply pairs.
 Only index.html is required. Prefer separate styles.css and app.js for edits: both are bundled automatically, so omit link and script references. Use classic browser JS, no modules. No network, external libraries, fonts, external URLs, navigation, iframes, eval, backend or workers. Use inline SVG for imagery, icons and charts. Use event listeners; prevent form submissions. Persist changes with localStorage (small JSON only, 128k characters). Avoid template syntax errors and literal closing script tags in inline script strings.
 
 Use a distinctive type scale, spacing and palette, responsive layout and legible contrast. All visible controls must work; include their JavaScript in the same save_project call. Start directly in the requested experience without placeholders.`
+
+const adapters = { chat: chatProvider, responses: responsesProvider, anthropic: anthropicProvider }
 
 export interface AgentPlugins {
   provider?: Provider
@@ -36,7 +40,7 @@ export async function generate(input: AgentInput, notify: Emit, plugins: AgentPl
     }
     notify(event)
   }
-  const provider = plugins.provider ?? chatProvider(input)
+  const provider = plugins.provider ?? adapters[input.protocol ?? 'chat'](input)
   const history = new WorkingHistory(input.state, emit)
   const workspace: Workspace = { files: { ...input.files }, history, emit, signal }
   const registry = new Map<string, ToolPlugin>()

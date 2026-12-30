@@ -6,6 +6,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {Snapshots} from './shares.js'
 import {studioServer} from './app.js'
+import {providerRegistry} from '../providers.js'
 import {RunLimits} from './limits.js'
 
 const files={'index.html':'<main>Counter</main>'}
@@ -75,7 +76,7 @@ test('invalid artifacts, blank and oversized names never write a file',async t=>
 
 test('HTTP sharing is independent of model, owner-only revoke, all reads no-store',async t=>{
   const origin='https://studio.example'
-  const server=studioServer({shares:new Snapshots(await directory(t)),apiKey:'',model:'fake',baseURL:'',
+  const server=studioServer({shares:new Snapshots(await directory(t)),providers:providerRegistry({}),
     origin,trustProxy:false,timeout:1000,limits:new RunLimits({concurrent:1,hourly:2,daily:2})},
     async()=>{throw new Error('model should not be called')})
   server.listen(0,'127.0.0.1')
