@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises'
 import {randomInt} from 'node:crypto'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
+import {selectTarget} from './select-target.mjs'
 
 // One real generation per invocation. Inspect the downloaded archive; never
 // run generated source outside the studio sandbox.
@@ -20,7 +21,7 @@ try {
     if(req.url().endsWith('/api/generate') && req.method()==='POST') calls.push(req.postDataJSON().target)
   })
   await page.goto(process.argv[2])
-  await page.getByTitle(native?'Expo App':'React Web',{exact:true}).click()
+  await selectTarget(page,target)
   const stack=native?'请使用 React Native 的 Pressable 和 Text。':'请从 @/components/ui/button 引入 Button，使用 Tailwind。'
   await page.locator('#idea').fill(stack+'做极简计数器，仅显示标题 '+title+'、一个独立的数字 0 和一个文字为“加一”的按钮，点击后数字递增。不需要其他内容。')
   await page.getByTitle('发送需求').click()

@@ -36,7 +36,7 @@ async function setup(t,width) {
   await page.goto(origin)
   const input=page.locator('#idea')
   await input.fill('生成一个跨平台应用')
-  const expo=page.getByTitle('Expo App')
+  const expo=page.getByRole('button',{name:'手机应用',exact:true})
   await expo.click()
   assert.equal(await expo.getAttribute('aria-pressed'),'true')
   assert.equal(await input.inputValue(),'生成一个跨平台应用')
@@ -48,7 +48,7 @@ async function setup(t,width) {
 test('Expo first build displays a phone skeleton, then a 390px web preview, and keeps the iframe on device changes',async t=>{
   const {page,requests,release}=await setup(t,1320)
   await page.locator('.expo-skeleton').waitFor()
-  await page.getByText('Expo · Web 预览',{exact:true}).waitFor()
+  await page.getByText('手机应用 · 网页预览',{exact:true}).waitFor()
   assert.equal(await page.getByTitle('手机预览').getAttribute('aria-pressed'),'true')
   release.resolve()
   const frame=page.locator('.stage iframe')

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, ClipboardList, Hammer } from 'lucide-react'
 import type { AppProps } from '../contract'
-import { composerPlugins, type ComposerPlugin } from './composerPlugins'
+import { composerPlugins, targetOptions, webTargets, type ComposerPlugin } from './composerPlugins'
 
 const protocolNames = {
   chat:'Chat Completions',
@@ -63,7 +63,7 @@ function Plugins({app,close,chooseFile}:Options) {
   const panel=useRef<HTMLDivElement>(null)
   useLayoutEffect(()=>{
     const body=panel.current!
-    const initial=body.querySelector<HTMLElement>('input,.prompt-option') ?? body.querySelector('button')
+    const initial=body.querySelector<HTMLElement>('input,.prompt-option,[aria-pressed=true]') ?? body.querySelector('button')
     initial?.focus()
   },[plugin])
 
@@ -83,7 +83,8 @@ function Plugins({app,close,chooseFile}:Options) {
   }
   return <div ref={panel}>
     {!plugin ? composerPlugins.map((group,i)=><div className="menu-group" key={i}>
-      {group.map(item=><button key={item.label} disabled={item.kind==='attachment' && !chooseFile}
+      {group.filter(item=>item.kind!=='webSettings' || (!app.project && app.target!=='expo'))
+        .map(item=><button key={item.label} disabled={item.kind==='attachment' && !chooseFile}
         onClick={()=>{
           if(item.kind==='attachment') {close();chooseFile?.()}
           else select(item)
@@ -93,6 +94,14 @@ function Plugins({app,close,chooseFile}:Options) {
       </button>)}
     </div>) : <>
       <button className="tools-back" onClick={()=>{select(null);warn('')}}><ChevronLeft size={15}/>{plugin.label}</button>
+      {plugin.kind==='webSettings' && webTargets.map(id=>{
+        const {icon:Icon,label,description}=targetOptions[id]
+        return <button key={id} className="mode-option" aria-pressed={app.target===id}
+          onClick={()=>{app.setTarget(id);close()}}>
+          <Icon size={17}/><div><strong>{label}</strong><small>{description}</small></div>
+          {app.target===id && <Check size={16} className="option-check"/>}
+        </button>
+      })}
       {plugin.kind==='goal' && <form className="goal-form" onSubmit={e=>{
         e.preventDefault()
         if(goal.trim()&&criteria.trim()) append('目标：'+goal.trim()+'\n验收标准：'+criteria.trim())

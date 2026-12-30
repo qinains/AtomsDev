@@ -2,7 +2,7 @@
 
 ## 给输入菜单增加一项能力
 
-输入区「+」从 [composerPlugins.ts](../src/ui/composerPlugins.ts) 读取分组、图标和选项。目标表单、模板、主题只生成**可检查的草稿**；附件进入本地解析器。若要增加一组常用约束，向任一分组追加：
+输入区「+」从 [composerPlugins.ts](../src/ui/composerPlugins.ts) 读取分组、图标和选项。目标表单、模板、主题只生成**可检查的草稿**；附件进入本地解析器。首页「网页」下的「高级设置」用于选择生成目标，不向草稿追加提示词。若要增加一组常用约束，向任一分组追加：
 
 ```ts
 { label:'无障碍', icon:Target, kind:'choices', prefix:'交互要求', options:[
@@ -29,7 +29,9 @@
 
 ## 扩展 React 和 Expo
 
-- **生成目标**：[screens](../shared.ts) 定义 TSX 入口。UI 在 [targetOptions](../src/ui/composerPlugins.ts) 注册按钮，Agent 根据目标选择提示、工具、[文件范围和检查器](../server/agent/validate.ts)，计划阶段只读。构建插件只有显式提供 `react` 或 `expo` 变体才会对相应工程开放。例：[搜索插件](../server/agent/plugins/search-files.ts) 复用查询算法、单独限定路径；HTML 结构工具则不会出现在 TSX 项目里。
+首页的两个入口对应四个生成目标。「网页 → + → 高级设置」中的「通用网页」「展示网站」「React 工程」分别对应 `app`、`web`、`react`；「手机应用」直接对应 `expo`。默认 `app` 在生成请求中省略 `target`。新增目标时应区分[界面选项](../src/ui/composerPlugins.ts)与[项目及 API 使用的标识](../shared.ts)，不要用显示名称替换已保存的标识。
+
+- **生成目标**：[screens](../shared.ts) 定义 TSX 入口。Agent 根据目标选择提示、工具、[文件范围和检查器](../server/agent/validate.ts)，计划阶段只读。构建插件只有显式提供 `react` 或 `expo` 变体才会对相应工程开放。例：[搜索插件](../server/agent/plugins/search-files.ts) 复用查询算法、单独限定路径；HTML 结构工具则不会出现在 TSX 项目里。
 - **组件与依赖**：[uiModules](../shared/react.ts) 允许 Button、Card、Input、Badge、Tabs 五组 shadcn 风格组件和选定的 Lucide 图标；[nativeExports](../shared/expo.ts) 允许一组 React Native 核心组件与 API。列表同时用于提示、静态导入校验和预览模块映射。未接入第三方平台 SDK、任意 URL 导入、原生扩展或动态安装。
 - **渲染与导出**：[TSX 渲染器](../src/preview/tsx.ts) 按需加载预编译依赖；[Vite 插件](../scripts/preview-runtime.ts) 不接收模型输入。ZIP 内合并对应的 [Web](../templates/react) 或 [Expo](../templates/expo) 工程和模型生成的入口；独立 HTML 复用相同预览器。项目名称、需求、上下文与 API Key 不会被模板自动插入源码。
 

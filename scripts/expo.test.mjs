@@ -52,7 +52,7 @@ test('Expo target mounts TSX only in a sandbox, exports runnable web and native 
   }
   const page = await tab()
   await page.goto(origin)
-  await page.getByTitle('Expo App', { exact: true }).click()
+  await page.getByRole('button',{name:'手机应用',exact:true}).click()
   await page.locator('#idea').fill('Make a native counter')
   await page.getByTitle('发送需求').click()
   await page.locator('.checkpoint').waitFor()
@@ -105,7 +105,7 @@ test('Expo target mounts TSX only in a sandbox, exports runnable web and native 
   const thumbnail = page.locator('.project-card iframe')
   await thumbnail.scrollIntoViewIfNeeded()
   assert.equal(await thumbnail.getAttribute('sandbox'), '')
-  await thumbnail.contentFrame().getByText(/Expo/).first().waitFor()
+  await thumbnail.contentFrame().getByText('手机应用',{exact:true}).waitFor()
   assert.equal(await thumbnail.contentFrame().locator('script').count(), 0)
   assert.equal(calls.length, 1)
   assert.deepEqual(errors, [])

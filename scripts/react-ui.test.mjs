@@ -1,6 +1,7 @@
 import {after,before,test} from 'node:test'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
+import {selectTarget} from './select-target.mjs'
 
 const origin=process.env.BASE_URL||'http://127.0.0.1:17843'
 const source="import React from 'react'; import { Button } from '@/components/ui/button'; export default function App(){return <Button>测试</Button>}"
@@ -26,14 +27,13 @@ async function setup(t,width) {
   })
   await page.goto(origin)
   const targets=page.getByRole('group',{name:'创建类型'})
-  const react=page.getByTitle('React Web',{exact:true})
   const input=page.locator('#idea')
-  return {page,targets,react,input,requests}
+  return {page,targets,input,requests}
 }
 
 test('React Web selects the desktop preview, shows its TSX source and remembers the target on revision',async t=>{
-  const {page,react,input,requests}=await setup(t,1300)
-  await react.click()
+  const {page,input,requests}=await setup(t,1300)
+  await selectTarget(page,'react')
   await input.fill('生成一个 React 页面')
   const send=page.getByTitle('发送需求')
   await send.click()
@@ -47,6 +47,9 @@ test('React Web selects the desktop preview, shows its TSX source and remembers 
   assert.equal(await page.locator('code').textContent(),source)
   await page.reload()
   await iframe.waitFor()
+  await page.getByTitle('更多工具').click()
+  assert.equal(await page.getByRole('dialog').getByText('高级设置').count(),0)
+  await page.keyboard.press('Escape')
   await input.fill('修改源代码')
   await send.click()
   await page.locator('.checkpoint').nth(1).waitFor()
@@ -54,21 +57,34 @@ test('React Web selects the desktop preview, shows its TSX source and remembers 
   assert.equal(requests[1].files['src/App.tsx'],source)
 })
 
-test('all four output targets remain visible at 320px and switching stacks never overwrites a prompt',async t=>{
-  const {page,targets,react,input,requests}=await setup(t,320)
-  await react.waitFor()
-  assert.equal(await targets.getByRole('button').count(),4)
+test('only two plain-language choices appear at 320px and preserve a draft and advanced web choice',async t=>{
+  const {page,targets,input,requests}=await setup(t,320)
+  await targets.waitFor()
+  assert.deepEqual(await targets.getByRole('button').allTextContents(),['网页','手机应用'])
+  assert.doesNotMatch(await page.locator('.composer').innerText(),/React|Expo|HTML/)
   await input.fill('保留输入')
-  for(const name of ['Web','应用','Expo','React']) {
+  await selectTarget(page,'react')
+  for(const name of ['手机应用','网页']) {
     const option=targets.getByText(name,{exact:true})
     await option.click()
     assert.equal(await option.getAttribute('aria-pressed'),'true')
     assert.equal(await input.inputValue(),'保留输入')
     const rect=await option.boundingBox()
     assert.ok(rect.x>=0 && rect.x+rect.width<=320)
-    if(name==='Web') assert.match(await input.getAttribute('placeholder'),/HTML/)
-    if(name==='React') assert.match(await input.getAttribute('placeholder'),/React/)
+    if(name==='手机应用') {
+      assert.doesNotMatch(await page.locator('.composer').innerText(),/React|Expo|HTML/)
+      await page.getByTitle('更多工具').click()
+      assert.equal(await page.getByRole('dialog').getByText('高级设置').count(),0)
+      await page.keyboard.press('Escape')
+    } else assert.match(await page.locator('.composer').innerText(),/React 工程/)
   }
+  await selectTarget(page,'app')
+  assert.doesNotMatch(await page.locator('.composer').innerText(),/React|Expo|HTML/)
+  await selectTarget(page,'web')
+  await page.getByTitle('恢复通用网页').click()
+  assert.equal(await page.locator('.stack-caption').count(),0)
+  assert.equal(await targets.getByText('网页',{exact:true}).getAttribute('aria-pressed'),'true')
+  assert.equal(await input.inputValue(),'保留输入')
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   await page.getByTitle('使用帮助').click()
   await page.getByRole('dialog').getByText(/Vite.*Tailwind.*shadcn/).waitFor()

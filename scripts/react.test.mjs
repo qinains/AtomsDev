@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import JSZip from 'jszip'
+import {selectTarget} from './select-target.mjs'
 
 const source = `import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -54,7 +55,7 @@ test('React Web target renders typed hooks, local UI imports, icons and utilitie
     return route.fulfill({ contentType: 'application/x-ndjson', body: JSON.stringify({ type: 'done', result }) + '\n' })
   })
   await page.goto(origin)
-  await page.getByTitle('React Web', { exact: true }).click()
+  await selectTarget(page,'react')
   await page.locator('#idea').fill('Build a React task editor')
   await page.getByTitle('发送需求').click()
   await page.locator('.checkpoint').waitFor()

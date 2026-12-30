@@ -1,17 +1,17 @@
-import { CodeXml, Globe2, LayoutTemplate, Palette, PanelsTopLeft, Paperclip, Smartphone, Target } from 'lucide-react'
+import { CodeXml, Globe2, LayoutTemplate, Palette, PanelsTopLeft, Paperclip, SlidersHorizontal, Smartphone, Target } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { AppProps } from '../contract'
 
 export const targetOptions: Record<AppProps['target'],{
-  label:string; title:string; icon:LucideIcon; stack:string; hint:string
+  label:string; icon:LucideIcon; description:string; hint:string
 }> = {
-  web:{label:'Web',title:'以展示内容为主的网站',icon:Globe2,stack:'轻量 HTML 网站',hint:'描述轻量 HTML 网站的主题、页面和风格…'},
-  app:{label:'应用',title:'以交互功能为主的应用',icon:PanelsTopLeft,stack:'交互式网页应用',hint:'描述你想构建的应用、功能和风格…'},
-  react:{label:'React',title:'React Web',icon:CodeXml,stack:'Vite + Tailwind + shadcn/ui',hint:'描述 React 网站的界面、组件和交互…'},
-  expo:{label:'Expo',title:'Expo App',icon:Smartphone,stack:'Expo Router 手机应用',hint:'描述手机应用的界面、功能和交互…'},
+  app:{label:'通用网页',icon:PanelsTopLeft,description:'默认选项，适合工具、表单和看板。',hint:'描述你想做的网页、功能和风格…'},
+  web:{label:'展示网站',icon:Globe2,description:'适合产品介绍、作品集和活动页面。',hint:'描述网站的主题、内容和风格…'},
+  react:{label:'React 工程',icon:CodeXml,description:'导出可继续开发的 Vite 项目，含 Tailwind 和组件库。',hint:'描述网页的界面、组件和交互…'},
+  expo:{label:'手机应用',icon:Smartphone,description:'适合在手机上操作的应用。',hint:'描述手机应用的界面、功能和交互…'},
 }
 
-export const targetIds = Object.keys(targetOptions) as AppProps['target'][]
+export const webTargets = ['app','web','react'] as const
 
 interface PromptChoice {
   label:string
@@ -22,6 +22,7 @@ interface PromptChoice {
 export type ComposerPlugin = {label:string; icon:LucideIcon} & (
   | {kind:'attachment'}
   | {kind:'goal'}
+  | {kind:'webSettings'}
   | {kind:'choices'; prefix:string; options:PromptChoice[]}
 )
 
@@ -45,5 +46,6 @@ export const composerPlugins: ComposerPlugin[][] = [
       {label:'自然',description:'以柔和苔绿和米白色为主，采用圆角和舒展布局。',colors:['#edeacb','#91aa8d','#24564f']},
       {label:'深色科技',description:'深蓝底色搭配青色高亮，清晰呈现关键数据。',colors:['#16203b','#587edb','#47ede4']},
     ]},
+    {label:'高级设置',icon:SlidersHorizontal,kind:'webSettings'},
   ],
 ]

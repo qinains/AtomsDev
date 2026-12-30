@@ -162,7 +162,7 @@ function Extensions({app}:{app:AppProps}) {
     <dl>
       {active && <div><dt>配置</dt><dd>{active.label}</dd></div>}
       <div><dt>模型</dt><dd>{app.model}</dd></div>
-      <div><dt>创建类型</dt><dd>{targetOptions[app.target]?.title}</dd></div>
+      <div><dt>创建类型</dt><dd>{targetOptions[app.target]?.label}</dd></div>
       <div><dt>渲染器</dt><dd>{renderers.map(renderer=><code key={renderer.id}>{renderer.id}</code>)}</dd></div>
     </dl>
     <ul aria-label="已注册工具">
@@ -214,12 +214,12 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
       <h3><Layers3/>预览并持续修改</h3>
       <p>在右侧操作生成的应用，通过对话继续调整。每次成功构建会保存一个版本，可随时恢复、下载源码。</p>
       {renderers.some(r=>r.id==='react') && <>
-        <h3><CodeXml/>选择网页技术栈</h3>
-        <p>Web 适合轻量 HTML 展示网站，「应用」适合交互式网页。React 生成 src/App.tsx 组件，项目使用 Vite、Tailwind 和 shadcn/ui。</p>
+        <h3><CodeXml/>创建网页</h3>
+        <p>默认直接生成网页。需要展示网站或 React 工程时，在首页选择「网页」，打开「+ → 高级设置」。React 工程包含 Vite、Tailwind 和 shadcn/ui 风格组件。</p>
       </>}
       {renderers.some(r=>r.id==='expo') && <>
-        <h3><Smartphone/>用 Expo 创建手机应用</h3>
-        <p>首页选择 Expo，生成 Expo Router 的入口文件 app/index.tsx。手机边框内运行的是 Web 预览，不是真机模拟器。下载的 ZIP 包含项目脚手架、入口源码和可离线打开的 index.html。</p>
+        <h3><Smartphone/>创建手机应用</h3>
+        <p>首页选择「手机应用」，即可在手机边框内交互预览。这里展示的是网页版，不是真机模拟器。下载源码可获得 Expo 工程和离线预览。</p>
       </>}
       <h3><FolderOpen/>项目保存在本机</h3>
       <p>项目与版本保存在当前浏览器。清理浏览数据会丢失记录，请及时下载。生成时需求和相关代码会发送给模型，请勿输入敏感信息。</p>

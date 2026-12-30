@@ -1,3 +1,4 @@
+import {selectTarget} from './select-target.mjs'
 import {after, before, test} from 'node:test'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
@@ -72,9 +73,10 @@ test('composer plugins append goals, templates and theme constraints without rep
 test('attachments menu opens a real file picker; mode switch preserves input and locks during generation',async t=>{
   const {page,more,mode,dialog,prompt,calls,release}=await setup(t)
   const targets=page.getByRole('group',{name:'创建类型'})
-  assert.equal(await targets.getByText('应用',{exact:true}).getAttribute('aria-pressed'),'true')
-  await targets.getByText('Web',{exact:true}).click()
-  assert.equal(await targets.getByText('Web',{exact:true}).getAttribute('aria-pressed'),'true')
+  assert.equal(await targets.getByText('网页',{exact:true}).getAttribute('aria-pressed'),'true')
+  await selectTarget(page,'web')
+  assert.equal(await targets.getByText('网页',{exact:true}).getAttribute('aria-pressed'),'true')
+  await page.locator('.composer').getByText('展示网站',{exact:true}).waitFor()
   await prompt.fill('保留内容')
   await more.click()
   const chooser=page.waitForEvent('filechooser')

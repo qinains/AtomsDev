@@ -3,7 +3,8 @@
 .target-switch { display:flex; background:#f3f2ef; border-radius:10px; padding:3px; flex:none }
 .target-switch button { font-size:12px; font-weight:650; color:#706d67; border-radius:8px; padding:5px 10px; gap:5px; white-space:nowrap }
 .target-switch button[aria-pressed=true] { color:#272421; background:white; box-shadow:0 1px 3px #31261615 }
-.stack-caption { font-weight:550; margin:0 0 7px 3px }
+.stack-caption { background:#f4f3f0; border-radius:8px; color:#57544f; font-size:12px; font-weight:550; gap:5px; padding:4px 8px; margin:0 0 7px 3px; align-self:flex-start; width:fit-content }
+.stack-caption:hover { background:#ebe9e5 }
 .home .composer:has(.stack-caption) textarea { height:65px }
 .mode-trigger { padding:7px; color:#535049; font-size:13px; font-weight:600; flex:none; white-space:nowrap; border-radius:9px; gap:6px }
 .mode-trigger:hover:enabled,.compose-controls [aria-expanded=true] { background:var(--soft) }
@@ -60,7 +61,7 @@
   .model,.mode-trigger { margin:0; padding:6px 2px; gap:3px; font-size:12px }
   .tools-trigger { width:30px; height:30px }
   .compose-controls { gap:4px }
-  .target-switch button { padding:4px 5px; font-size:11px }
+  .target-switch button { padding:6px 9px; font-size:12px }
   .home .send { width:34px; height:34px }
   .goal-form :is(textarea,input) { font-size:16px }
 }

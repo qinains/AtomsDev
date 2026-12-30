@@ -62,12 +62,12 @@ test('thumbnail mode does not execute app scripts, including plugin-generated co
   assert.throws(() => renderDocument({}), /index\.html/)
 })
 
-for (const [file, name] of [['app/index.tsx', 'Expo App'], ['src/App.tsx', 'React Web']]) {
+for (const [file, name] of [['app/index.tsx', '手机应用'], ['src/App.tsx', '网页应用']]) {
   test(name + ' thumbnails are static without loading the TSX compiler or exposing screen text', () => {
     const project = { [file]: 'privateText' }
     const output = renderDocument(project, 'thumbnail')
     assert.ok(output.includes(name))
-    assert.doesNotMatch(output, /<script|privateText|AtomsExpo|AtomsWeb/)
+    assert.doesNotMatch(output, /<script|privateText|Expo|React|AtomsWeb/)
     assert.throws(() => renderDocument(project), /加载/)
     assert.throws(() => renderDocument({ ...project, 'other.tsx': '' }, 'thumbnail'), /项目格式/)
   })

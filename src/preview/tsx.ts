@@ -4,18 +4,17 @@ import { screens } from '../../shared.js'
 interface Screen {
   id: string
   title: string
-  subtitle: string
   global: 'AtomsExpo' | 'AtomsWeb'
   template: NonNullable<Renderer['template']>
   load(): Promise<{ runtime: string; styles: string; compile: (source: string) => string }>
 }
 
-function screen({ id, title, subtitle, global, template, load }: Screen): Renderer {
+function screen({ id, title, global, template, load }: Screen): Renderer {
   return {
     id, template,
     supports: files => Object.keys(files).length === 1 && typeof files[template.entry] === 'string',
     render: () => ({
-      html: '<main><strong>' + title + '</strong><span>' + subtitle + '</span></main>',
+      html: '<main><strong>' + title + '</strong><span>点击打开</span></main>',
       css: `body { margin:0; display:grid; height:100vh; place-items:center; background:#edf2fd; color:#273257 }
         main { text-align:center; font:500 5vw system-ui }
         span { display:block; font-size:3vw; color:#63729d; margin-top:1vw }`,
@@ -42,7 +41,7 @@ ${compile(files[template.entry])}
 }
 
 export const expo = screen({
-  id: 'expo', title: 'Expo App', subtitle: 'React Native', global: 'AtomsExpo',
+  id: 'expo', title: '手机应用', global: 'AtomsExpo',
   template: { entry: screens.expo, offline: 'index.html', files: async () => (await import('../expoTemplate.js')).expoTemplate },
   async load() {
     const [{ compileScreen }, { runtime }] = await Promise.all([import('../../shared/expo.js'), import('../expoRuntime.js')])
@@ -52,7 +51,7 @@ export const expo = screen({
 })
 
 export const react = screen({
-  id: 'react', title: 'React Web', subtitle: 'TypeScript', global: 'AtomsWeb',
+  id: 'react', title: '网页应用', global: 'AtomsWeb',
   template: { entry: screens.react, offline: 'offline.html', files: async () => (await import('../reactTemplate.js')).reactTemplate },
   async load() {
     const [{ compileApp }, { runtime, styles }] = await Promise.all([import('../../shared/react.js'), import('../reactRuntime.js')])

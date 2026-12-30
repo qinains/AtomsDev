@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowUp, BrainCircuit, ChevronDown, ClipboardList, Hammer, Layers3, Plus, RotateCcw, Square, WifiOff, X } from 'lucide-react'
+import { ArrowUp, BrainCircuit, ChevronDown, ClipboardList, Globe2, Hammer, Layers3, Plus, RotateCcw, Smartphone, Square, WifiOff, X } from 'lucide-react'
 import type { AppProps } from '../contract'
 import { PlanReview } from '../PlanReview'
 import { ComposerMenu, type MenuAnchor } from './ComposerMenu'
-import { targetIds, targetOptions } from './composerPlugins'
+import { targetOptions } from './composerPlugins'
 import { useAttachments } from './Attachments'
 
 export function when(timestamp: number) {
@@ -54,6 +54,8 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
   const [menu,open]=useState<MenuAnchor|null>(null)
   const planning=app.mode==='plan'
   const target=targetOptions[app.target]??targetOptions.app
+  const phone=app.target==='expo'
+  const previousWeb=useRef<Exclude<AppProps['target'],'expo'>>('app')
   const profiles=app.providers.filter(provider=>provider.model===model)
   const label=profiles.length>1 ? profiles.find(provider=>provider.id===app.providerId)?.label : model
   const online=useSyncExternalStore(networkStatus,()=>navigator.onLine)
@@ -76,18 +78,21 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
           }
         }}/>
       {attachments.tray}
-      {!project && app.target!=='app' && <small className="stack-caption" aria-live="polite">{target.stack}</small>}
+      {!project && !phone && app.target!=='app' &&
+        <button type="button" className="stack-caption" title="恢复通用网页" aria-label={'移除'+target.label+'，恢复通用网页'}
+          onClick={()=>app.setTarget('app')}><span>{target.label}</span><X size={13}/></button>}
       <div className="compose-controls">
         {attachments.input}
         <button type="button" className="icon tools-trigger" title="更多工具" aria-label="更多工具"
           aria-haspopup="dialog" aria-expanded={menu?.kind==='tools'} disabled={Boolean(run)}
           onClick={e=>open({kind:'tools',button:e.currentTarget})}><Plus/></button>
         {!project && <div role="group" aria-label="创建类型" className="target-switch">
-          {targetIds.map(id=>{
-            const {title,label,icon:Icon,stack}=targetOptions[id]
-            return <button key={id} type="button" title={title} aria-description={stack} aria-pressed={app.target===id}
-              disabled={Boolean(run)} onClick={()=>app.setTarget(id)}><Icon size={14}/>{label}</button>
-          })}
+          <button type="button" aria-pressed={!phone} disabled={Boolean(run)}
+            onClick={()=>{if(phone) app.setTarget(previousWeb.current)}}><Globe2 size={14}/>网页</button>
+          <button type="button" aria-pressed={phone} disabled={Boolean(run)} onClick={()=>{
+            if(app.target!=='expo') previousWeb.current=app.target
+            app.setTarget('expo')
+          }}><Smartphone size={14}/>手机应用</button>
         </div>}
         {project && inspect && <button type="button" className="icon usage-button" title="上下文详情" aria-label="上下文详情" onClick={inspect}>
           <Layers3/>{last && last.type==='usage' ? last.input.toLocaleString('en-US') : null}

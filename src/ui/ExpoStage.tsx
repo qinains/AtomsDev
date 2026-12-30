@@ -16,7 +16,7 @@ interface ExpoStageProps {
 export function ExpoStage({phone,width,code,pending,heading,status,children}:ExpoStageProps) {
   return <div className={'stage expo-stage'+(phone?' phone':'')} hidden={code}>
     <div className="expo-caption">
-      <span><Smartphone size={15}/>Expo · Web 预览</span>
+      <span><Smartphone size={15}/>手机应用 · 网页预览</span>
       {children && pending && <span role="status"><LoaderCircle className="spin" size={13}/>{heading}</span>}
     </div>
     <div className="frame" style={{width}}>
