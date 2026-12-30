@@ -4,7 +4,7 @@
 
 用自然语言生成可交互的单页应用。在同一个工作区试用、提出修改、检查代码、回退版本或下载完整 ZIP。无需注册，第一次访问可直接点击示例填入需求。
 
-[![持续集成](https://github.com/qinains/AtomsDev/actions/workflows/check.yml/badge.svg)](https://github.com/qinains/AtomsDev/actions/workflows/check.yml) · [源码覆盖率与验证路径](docs/testing.md) · [无需密钥的失败修复用例](scripts/goal.test.mjs)
+[![持续集成](https://github.com/qinains/AtomsDev/actions/workflows/check.yml/badge.svg)](https://github.com/qinains/AtomsDev/actions/workflows/check.yml) · [源码覆盖率与验证路径](docs/testing.md) · [模型回归评测与实测数据](docs/evals.md) · [无需密钥的失败修复用例](scripts/goal.test.mjs)
 
 ![工作室首页](docs/home.png)
 
@@ -76,6 +76,7 @@ npm test          # 离线，无需密钥
 npm run build     # TypeScript 严格检查 + Vite
 npx playwright install chromium --only-shell
 npm run test:e2e  # 无密钥，启动独立临时服务并测试生产构建
+npm run test:eval # 无密钥，校验模型评测器能识别静态假通过、错误交互和逐题退化
 npm run coverage  # 无密钥，合并 Node + Chromium，四项覆盖率任一低于 95% 失败
 npm start         # 生产模式，http://127.0.0.1:17843
 ```

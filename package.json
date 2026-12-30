@@ -16,7 +16,10 @@
     "test": "tsx --test 'server/**/*.test.ts' 'src/**/*.test.ts'",
     "test:e2e": "tsx scripts/e2e.ts",
     "coverage": "node scripts/coverage.mjs",
-    "verify": "npm test && npm run build && npm run test:e2e",
+    "test:eval": "node --import tsx --test 'scripts/eval/*.test.mjs'",
+    "eval:ai": "node --import tsx scripts/eval/cli.mjs",
+    "eval:compare": "node --import tsx scripts/eval/cli.mjs compare",
+    "verify": "npm test && npm run build && npm run test:e2e && npm run test:eval",
     "bundle": "npm run build && bun build server/index.ts --target=bun --outfile=.local/server.mjs",
     "browser": "node scripts/browser.mjs",
     "smoke": "node scripts/smoke.mjs"

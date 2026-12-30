@@ -16,6 +16,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run test:e2e
+      - run: npm run test:eval
       - run: npm run coverage
       - uses: actions/upload-artifact@v4
         if: always()
