@@ -1,18 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, Clock3, Copy, Globe2, Link2, LoaderCircle, Unlink2 } from 'lucide-react'
+import { ArrowUpRight, Check, Clock3, Copy, Eye, EyeOff, Globe2, Link2, LoaderCircle, LockKeyhole, Unlink2 } from 'lucide-react'
 import type { AppProps, ShareLink } from '../contract'
 import { when } from './Composer'
+import './share-display.css'
 
-function Published({link, version, busy, revoke}: {
-  link:ShareLink
-  version:number
-  busy:boolean
-  revoke:()=>Promise<void>
-}) {
+function ShareField({value,version,busy,secret=false}:{value:string;version:number;busy:boolean;secret?:boolean}) {
   const field = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState(false)
   const [manual, setManual] = useState(false)
-  const [confirm, setConfirm] = useState(false)
+  const [visible, reveal] = useState(false)
   useEffect(()=>{
     if (!copied) return
     const timeout = setTimeout(()=>setCopied(false),2200)
@@ -21,29 +17,49 @@ function Published({link, version, busy, revoke}: {
 
   const copy = async()=>{
     try {
-      await navigator.clipboard.writeText(link.url)
+      await navigator.clipboard.writeText(value)
       setManual(false)
       setCopied(true)
     } catch {
+      if(secret) reveal(true)
       field.current?.focus()
       field.current?.select()
       setManual(true)
     }
   }
 
+  return <>
+    <div className="share-address">
+      <div className="share-field">
+        <input ref={field} readOnly aria-label={'V'+version+(secret?' 访问码':' 分享链接')} value={value}
+          autoComplete="off" type={secret&&!visible?'password':'text'} onClick={e=>e.currentTarget.select()}/>
+        {secret && <button className="icon" title={visible?'隐藏访问码':'查看访问码'} onClick={()=>reveal(!visible)}>
+          {visible?<EyeOff/>:<Eye/>}
+        </button>}
+      </div>
+      <button disabled={busy} className="primary dark" onClick={copy} aria-live="polite">
+        {copied?<Check size={16}/>:<Copy size={16}/>}{copied?'已复制':secret?'复制访问码':'复制链接'}
+      </button>
+    </div>
+    {manual && <small role="status">{secret?'访问码':'链接'}已选中，请手动复制。</small>}
+  </>
+}
+
+function Published({link, version, busy, revoke}: {
+  link:ShareLink
+  version:number
+  busy:boolean
+  revoke:()=>Promise<void>
+}) {
+  const [confirm, setConfirm] = useState(false)
   return <section className="published">
     <div className="share-heading">
       <strong>V{version}</strong>
       <small><Clock3 size={13}/>{when(link.expiresAt)} 到期</small>
       <a href={link.url} target="_blank" rel="noopener noreferrer">打开<ArrowUpRight size={14}/></a>
     </div>
-    <div className="share-address">
-      <input ref={field} readOnly aria-label={'V'+version+' 分享链接'} value={link.url} onClick={e=>e.currentTarget.select()}/>
-      <button disabled={busy} className="primary dark" onClick={copy} aria-live="polite">
-        {copied?<Check size={16}/>:<Copy size={16}/>}{copied?'已复制':'复制链接'}
-      </button>
-    </div>
-    {manual && <small role="status">链接已选中，请手动复制。</small>}
+    <ShareField value={link.url} version={version} busy={busy}/>
+    {link.code && <ShareField value={link.code} version={version} busy={busy} secret/>}
     {confirm ? <div className="revoke-row">
       <span>撤销后，此链接将无法再访问。</span>
       <button disabled={busy} className="text-button" onClick={()=>setConfirm(false)}>取消</button>
@@ -53,11 +69,24 @@ function Published({link, version, busy, revoke}: {
 }
 
 export function SharePanel({app}:{app:AppProps}) {
+  const preference='atomsdev.share.hideHeader:'+app.project?.id
+  const [hideHeader,setHideHeader]=useState(()=>{
+    try {return localStorage.getItem(preference)==='1'} catch {return false}
+  })
+  const chooseLayout=(hidden:boolean)=>{
+    setHideHeader(hidden)
+    try {
+      if(hidden) localStorage.setItem(preference,'1')
+      else localStorage.removeItem(preference)
+    } catch { /* The current dialog still works without local storage. */ }
+  }
   const [busy, setBusy] = useState(false)
+  const [requireCode,protect]=useState(false)
   const [error, fail] = useState('')
   const [status, report] = useState('')
   const live = app.shares.filter(s=>s.expiresAt>Date.now())
   const active = live.find(s=>s.versionId===app.current?.id)
+  const protectedLink=active?Boolean(active.code):requireCode
   const previous = live.filter(s=>s.id!==active?.id)
   const versions = app.project?.versions ?? []
 
@@ -69,23 +98,40 @@ export function SharePanel({app}:{app:AppProps}) {
     try {
       if(link) {
         await app.revoke(link.id)
+        if(link===active) protect(Boolean(link.code))
         report('V'+versionOf(link)+' 的分享链接已撤销。')
       } else {
-        await app.publish()
-        report('链接已创建，复制后即可分享。')
+        await app.publish(requireCode)
+        report(requireCode?'链接已创建，请将链接和访问码分开发送。':'链接已创建，复制后即可分享。')
       }
     } catch(e) {
       fail(e instanceof Error ? e.message : '操作未完成，请重试。')
     } finally { setBusy(false) }
   }
-  const linkRow=(link:ShareLink)=><Published key={link.id} link={link}
-    version={versionOf(link)}
-    busy={busy} revoke={()=>update(link)}/>
+  const linkRow=(link:ShareLink)=>{
+    const url=new URL(link.url,location.origin)
+    if(hideHeader) url.searchParams.set('hideHeader','1')
+    else url.searchParams.delete('hideHeader')
+    return <Published key={url.href} link={{...link,url:url.href}}
+      version={versionOf(link)} busy={busy} revoke={()=>update(link)}/>
+  }
 
   return <div className="share-panel">
-    <div className="share-summary"><Globe2 size={21}/><strong>持有链接的任何人都能访问</strong></div>
+    <div className="share-summary">
+      {protectedLink?<LockKeyhole size={21}/>:<Globe2 size={21}/>}
+      <strong>{protectedLink?'持有链接和访问码的人才能访问':'持有链接的任何人都能访问'}</strong>
+    </div>
     <p>分享的是只读快照，有效期 14 天。访客可体验应用、复制源码，无法修改原项目。后续修改不会同步到已分享的版本。</p>
     <p>仅公开应用名称和源码，不含对话、历史版本和本机运行数据。</p>
+    <label className="share-display">
+      <span>需要访问码<small>{active?'如需更改访问权限，请撤销链接并重新创建。':'随机生成，仅在本机保存，请与链接分开发送。'}</small></span>
+      <input type="checkbox" aria-label="需要访问码" checked={protectedLink} disabled={busy || Boolean(active)}
+        onChange={e=>protect(e.target.checked)}/>
+    </label>
+    <label className="share-display">
+      <span>隐藏顶部栏<small>隐藏顶部栏不等于保密。已发出的链接不受影响。</small></span>
+      <input type="checkbox" aria-label="隐藏顶部栏" checked={hideHeader} onChange={e=>chooseLayout(e.target.checked)}/>
+    </label>
     {active ? linkRow(active) : <>
       <div className="share-project">
         <small>当前版本 V{versions.length} · 公开名称</small>

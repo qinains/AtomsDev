@@ -10,7 +10,7 @@ import type {ProviderRegistry} from '../providers.js'
 import {RunLimits} from './limits.js'
 import {validAttachments} from './attachments.js'
 import {RunPool,type ReplayOptions,type RunStream} from './runs.js'
-import type {Snapshots} from './shares.js'
+import {AccessCodeRequired,type Snapshots} from './shares.js'
 
 type Runner = (input:GenerationInput, emit:(e:AgentEvent)=>void)=>Promise<AgentResult>
 type Config = {
@@ -68,16 +68,31 @@ function client(req:IncomingMessage,config:Config) {
 }
 
 const publishLimits = new RunLimits({concurrent:4,daily:100,hourly:12})
+const accessLimits = new RunLimits({concurrent:16,daily:10000,hourly:120,minute:20})
 async function share(req:IncomingMessage,res:ServerResponse,config:Config,id?:string) {
-  const store=config.shares!
-  if(req.method==='GET' && id) {
-    const snapshot=await store.view(id)
-    if(!snapshot) return json(res,404,{message:'分享链接不存在、已撤销或已过期。'})
-    return json(res,200,snapshot)
+  res.setHeader('X-Robots-Tag','noindex, nofollow')
+  const site=req.headers['sec-fetch-site']
+  if((site!==undefined && site!=='same-origin') ||
+      (config.origin && (req.method!=='GET'||req.headers.origin!==undefined) && req.headers.origin!==config.origin)) {
+    return json(res,403,{message:'请从本站操作。'})
   }
-  if(config.origin && req.headers.origin!==config.origin) return json(res,403,{message:'请从本站操作。'})
+  const store=config.shares!
+  const authorization=req.headers.authorization
+  const token=/^Bearer ([\w-]+)$/i.exec(authorization??'')?.[1]??''
+  if(req.method==='GET' && id) {
+    const release=authorization===undefined ? undefined : accessLimits.reserve(client(req,config))
+    if(release===null) return json(res,429,{message:'访问码验证过于频繁，请稍后再试。'})
+    try {
+      const snapshot=await store.view(id,Date.now(),token)
+      if(!snapshot) return json(res,404,{message:'分享链接不存在、已撤销或已过期。'})
+      return json(res,200,snapshot)
+    } catch (e) {
+      if(e instanceof AccessCodeRequired) return json(res,401,{message:'需要有效的访问码。'})
+      throw e
+    } finally {release?.()}
+  }
   if(req.method==='DELETE' && id) {
-    const removed=await store.revoke(id,req.headers.authorization?.replace(/^Bearer /,'') ?? '')
+    const removed=await store.revoke(id,token)
     return removed ? json(res,200,{ok:true}) : json(res,403,{message:'只有创建者可以撤销此分享。'})
   }
   if(req.method!=='POST' || id) return json(res,405,{message:'不支持的操作。'})
@@ -196,9 +211,20 @@ async function handle(req:IncomingMessage,res:ServerResponse,config:Config,run:R
   const path = req.url?.split('?')[0] ?? ''
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Referrer-Policy','no-referrer')
-  res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()')
+  res.setHeader('Cross-Origin-Opener-Policy','same-origin')
+  res.setHeader('Cross-Origin-Resource-Policy','same-origin')
+  res.setHeader('Permissions-Policy',[
+    'camera=()', 'microphone=()', 'geolocation=()', 'display-capture=()', 'payment=()', 'usb=()', 'serial=()',
+    'clipboard-read=()', 'clipboard-write=(self)',
+  ].join(', '))
   // srcdoc inherits these directives; the renderer applies an additional, stricter CSP.
-  res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self' https://raw.githubusercontent.com; frame-ancestors 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src data: blob:")
+  const pluginOrigin = path==='/' || path==='/index.html' ? ' https://raw.githubusercontent.com' : ''
+  res.setHeader('Content-Security-Policy',[
+    "default-src 'self'", "connect-src 'self'"+pluginOrigin, "frame-ancestors 'none'", "frame-src 'none'",
+    "object-src 'none'", "base-uri 'none'", "form-action 'none'", "worker-src 'self'",
+    "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+    "font-src 'self' data:", 'media-src data: blob:',
+  ].join('; '))
   if (path==='/api/config') return json(res,200,{...config.providers.manifest,tools:config.tools})
   if (path==='/api/generate') return generate(req,res,config,run,pool)
   const route=/^\/api\/shares(?:\/([\w-]{24}))?$/.exec(path)

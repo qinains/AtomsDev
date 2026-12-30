@@ -1,13 +1,37 @@
 import { useState } from 'react'
-import { CopyPlus, LoaderCircle, Unlink2, X } from 'lucide-react'
+import { CopyPlus, LoaderCircle, LockKeyhole, Unlink2, X } from 'lucide-react'
 import type { SharedProps } from '../contract'
 import { Preview } from '../preview'
 import { Mark } from './Art'
 import { when } from './Composer'
 import '@fontsource-variable/manrope'
 import './styles.css'
+import './share-display.css'
 
-export default function Shared({id,snapshot,error,home,remix}:SharedProps) {
+function AccessForm({access}:{access:NonNullable<SharedProps['access']>}) {
+  const [code,setCode]=useState('')
+  return <div className="share-gate">
+    <form autoComplete="off" onSubmit={e=>{
+      e.preventDefault()
+      if(!code.trim() || access.busy) return
+      access.submit(code.trim())
+      setCode('')
+    }}>
+      <LockKeyhole size={23}/>
+      <h1>需要访问码</h1>
+      <p>请向分享者获取访问码，验证后即可查看作品。</p>
+      <input type="password" aria-label="访问码" autoComplete="off" placeholder="输入访问码" required autoFocus
+        readOnly={access.busy} value={code} onChange={e=>setCode(e.target.value)}/>
+      {access.message && <small role="alert">{access.message}</small>}
+      <button className="primary" type="submit" disabled={!code.trim() || access.busy}>
+        {access.busy && <LoaderCircle className="spin" size={16}/>}打开应用
+      </button>
+    </form>
+  </div>
+}
+
+export default function Shared({id,snapshot,error,access,home,remix}:SharedProps) {
+  const hideHeader=new URLSearchParams(location.search).get('hideHeader')==='1'
   const [busy, setBusy] = useState(false)
   const [warning, setWarning] = useState('')
   const duplicate = async()=>{
@@ -18,7 +42,7 @@ export default function Shared({id,snapshot,error,home,remix}:SharedProps) {
     finally { setBusy(false) }
   }
   return <div className="shared-app">
-    <header className="top">
+    {!hideHeader && <header className="top">
       <button className="wordmark" onClick={home} title="前往 AtomsDev" aria-label="前往 AtomsDev"><Mark/><span>AtomsDev</span></button>
       {snapshot && <>
         <span className="divider">/</span>
@@ -28,7 +52,7 @@ export default function Shared({id,snapshot,error,home,remix}:SharedProps) {
           {busy?<LoaderCircle size={16} className="spin"/>:<CopyPlus size={16}/>}创建副本
         </button>
       </>}
-    </header>
+    </header>}
     {warning && <div role="alert" className="problem"><span>{warning}</span>
       <button className="icon" title="关闭提示" onClick={()=>setWarning('')}><X/></button>
     </div>}
@@ -36,7 +60,7 @@ export default function Shared({id,snapshot,error,home,remix}:SharedProps) {
       {error ? <div className="shared-empty" role="alert">
         <Unlink2 size={26}/><h1>无法打开分享链接</h1><p>{error}</p>
         <button className="primary dark" onClick={home}>前往 AtomsDev</button>
-      </div> : snapshot ?
+      </div> : access ? <AccessForm access={access}/> : snapshot ?
         <Preview projectId={'shared:'+id} files={snapshot.files} title={snapshot.name} onError={setWarning}/> :
         <div className="shared-empty" role="status"><LoaderCircle className="spin"/>正在载入应用…</div>}
     </main>

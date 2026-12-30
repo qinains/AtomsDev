@@ -1,0 +1,38 @@
+.share-display {
+  display:flex; align-items:center; justify-content:space-between; gap:14px;
+  margin-top:16px; padding:12px 0; border-top:1px solid var(--line); cursor:pointer;
+  font-size:14px; font-weight:650;
+}
+.share-display small { display:block; font-weight:400; margin-top:3px }
+.share-display+.share-display { margin-top:0 }
+.share-display:has(input:disabled),.share-display input:disabled { cursor:default }
+.share-display input:disabled { opacity:.62 }
+.share-display input {
+  appearance:none; flex:none; margin:0; width:38px; height:22px; padding:3px; border:0;
+  background:#cbc8c1; border-radius:12px; cursor:pointer; transition:background .15s;
+}
+.share-display input::before {
+  content:""; display:block; width:16px; height:16px; border-radius:50%;
+  background:#fff; box-shadow:0 1px 3px #20140330; transition:transform .15s;
+}
+.share-display input:checked { background:var(--orange) }
+.share-display input:checked::before { transform:translateX(16px) }
+.share-display input:focus-visible { outline:2px solid var(--orange); outline-offset:3px }
+.share-field { min-width:0; flex:1; position:relative }
+.share-field input { width:100% }
+.share-field:has(button) input { padding-right:34px }
+.share-field button.icon { padding:0; position:absolute; top:3px; right:3px }
+.share-gate {
+  height:100%; overflow:auto; display:flex; padding:16px;
+  background:radial-gradient(ellipse at 70% 15%,#ffebda 0,transparent 58%),var(--paper);
+}
+.share-gate form {
+  display:grid; gap:13px; margin:auto; width:min(100%,372px); border:1px solid var(--line);
+  border-radius:20px; background:white; padding:clamp(20px,5vw,32px); box-shadow:0 12px 38px #4220000a;
+}
+.share-gate form>svg { color:var(--orange) }
+.share-gate h1 { font-size:21px; margin-right:0 }
+.share-gate p { color:var(--muted); font-size:13px; margin-top:-7px }
+.share-gate small { color:#b23128 }
+.share-gate input { font-size:16px; min-width:0 }
+.share-gate .primary { height:42px }

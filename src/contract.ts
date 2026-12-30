@@ -50,7 +50,7 @@ export interface AppProps {
   tools:import('../shared').ToolInfo[]
   shareName:string
   shares:ShareLink[] // for this project, most recent first
-  publish:()=>Promise<ShareLink> // creates or returns current version link; throws Error(message)
+  publish:(requireCode?:boolean)=>Promise<ShareLink> // creates or returns current version link; throws Error(message)
   revoke:(id:string)=>Promise<void> // throws Error(message)
   projects: Project[] // most recent first
   project: Project | null // null = home
@@ -72,11 +72,13 @@ export interface AppProps {
 export interface ShareLink {
   id:string
   url:string
+  code?:string
   versionId:string
   expiresAt:number
 }
 export interface SharedProps {
   id:string
+  access?:{busy:boolean; message:string; submit:(code:string)=>void}
   snapshot: {name:string; files:Files; expiresAt:number} | null
   error:string | null
   remix:()=>Promise<void> // opens a private copy in local studio; throws Error(message)

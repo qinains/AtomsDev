@@ -114,11 +114,11 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   const shareName=publicName(project,current)
   const links=activeLinks(project)
   const shares=links.map(({owner,...publicInfo})=>publicInfo)
-  async function publish() {
+  async function publish(requireCode=false) {
     if (!project || !current || busy.current) throw new Error('请等待构建完成。')
     const existing = shares.find(link=>link.versionId===current.id)
     if(existing) return existing
-    const link=await publishVersion(shareName,current)
+    const link=await publishVersion(shareName,current,requireCode)
     try {
       await save({...project,links:[link,...links],updatedAt:timestamp(project)},project)
     } catch (e) {
