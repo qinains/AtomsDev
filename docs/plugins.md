@@ -10,7 +10,7 @@
 
 ## 给输入菜单增加一项能力
 
-输入区「+」从 [composerPlugins.ts](../src/ui/composerPlugins.ts) 读取分组、图标和选项。目标表单、模板、主题只生成**可检查的草稿**；附件进入本地解析器。首页「网页」下的「高级设置」用于选择生成目标，不向草稿追加提示词。若要增加一组常用约束，向任一分组追加：
+输入区「+」从 [composerPlugins.ts](../src/ui/composerPlugins.ts) 读取分组、图标和选项。模板、主题只生成**可检查的草稿**；附件进入本地解析器。目标表单在点击「开始」时提交。首页「网页」下的「高级设置」用于选择生成目标，不向草稿追加提示词。若要增加一组常用约束，向任一分组追加：
 
 ```ts
 { label:'无障碍', icon:Target, kind:'choices', prefix:'交互要求', options:[
@@ -26,7 +26,7 @@
 
 ## 扩展验收动作
 
-「+ → 目标」只需填写应用目标，验收标准选填。加入草稿时不发请求，也可以直接发送 `/goal 需求`。目标模式复用 Provider 和 Renderer，将只读拆解、按需确认、构建、独立验收与一次修复串联。控制流在 [runGoal](../src/goal/run.ts)，模型请求、执行检查和持久化分别由 `GoalHooks` 注入。替换检查器不必改模型协议，参见[调度测试](../src/goal/run.test.ts)。
+「+ → 目标」只需一句话。点击「开始」与发送 `/goal 需求` 共用入口，取消不改原稿。目标模式复用 Provider 和 Renderer，将只读拆解、按需确认、构建、独立验收与一次修复串联。控制流在 [runGoal](../src/goal/run.ts)，模型请求、执行检查和持久化分别由 `GoalHooks` 注入。替换检查器不必改模型协议，参见[调度测试](../src/goal/run.test.ts)。
 
 如需增加一种操作，先写[隔离浏览器测试](../scripts/goal-checks.test.mjs)，再更新 [协议与校验](../shared/goal.ts)、[规划工具](../server/agent/goal.ts)、[驱动实现](../src/preview/goal-driver.js)与[可读报告](../src/ui/GoalReport.tsx)。输入只接受有界数据；不要把模型生成的脚本当作扩展加载。新动作必须明确失败判定、超时和持久化语义。
 

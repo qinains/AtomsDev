@@ -38,14 +38,14 @@ npm run coverage
 
 ### 源码覆盖率
 
-[一句话目标版本](https://github.com/qinains/AtomsDev/commit/feea45a)的本地基线：**204 项单元与集成测试 + 104 项浏览器测试 + 38 项评测器自测 = 346 项**，无跳过。下表来自 Node 26 + Chromium 的同一次合并采集；只有前两组用于计算工作室源码覆盖率，不含评测器自测和真实模型抽测。每次提交以对应的 CI 报告为准。
+[单框目标与源码目录版本](https://github.com/qinains/AtomsDev/commit/1152353)的本地基线：**205 项单元与集成测试 + 108 项浏览器测试 + 38 项评测器自测 = 351 项**，无跳过。下表来自 Node 26 + Chromium 的同一次合并采集；只有前两组用于计算工作室源码覆盖率，不含评测器自测和真实模型抽测。每次提交以对应的 CI 报告为准。
 
 | 指标 | 已执行 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 行 | 2858 / 2874 | 99.44% |
-| 语句 | 3574 / 3644 | 98.07% |
-| 函数 | 757 / 770 | 98.31% |
-| 分支 | 3345 / 3465 | 96.53% |
+| 行 | 2921 / 2936 | 99.48% |
+| 语句 | 3652 / 3722 | 98.11% |
+| 函数 | 782 / 795 | 98.36% |
+| 分支 | 3409 / 3531 | 96.54% |
 
 另跑 `npm run coverage`，任何测试失败或**行、语句、函数、分支任一低于 95%** 都会使检查失败。两次运行的是同一批用例，不能把数量相加。打开 `.local/coverage/index.html` 查看每个文件未命中的行和分支；机器可读结果在同目录的 `coverage-summary.json` 和 `coverage-final.json`。也可在 [CI](https://github.com/qinains/AtomsDev/actions/workflows/check.yml) 查看本次提交的 Summary 或下载 `source-coverage`（保留 14 天）。
 
@@ -57,7 +57,7 @@ npm run coverage
 
 | 位置 | 主要断言 |
 | --- | --- |
-| [一句话目标](../scripts/goal-intake.test.mjs) | 裸命令零请求，明确需求直接构建，模糊需求刷新仍待确认，确认复用原验收项，修改只回填，保留原需求不覆盖已有版本 |
+| [一句话目标](../scripts/goal-intake.test.mjs) | 弹窗带入草稿，点「开始」直接规划；裸命令零请求，明确需求直接构建，模糊需求刷新仍待确认，确认复用原验收项，修改只回填，保留原需求不覆盖已有版本 |
 | [目标调度](../src/goal/run.test.ts)、[目标网关](../server/http/goal.test.ts)、[目标 Agent](../server/agent/goal.test.ts) | 损坏的检查点、虚假通过、越权写入、修复缺少依据、人工项撤销、重试上限 |
 | [目标全流程](../scripts/goal.test.mjs)、[验收驱动](../scripts/goal-checks.test.mjs)、[报告](../scripts/goal-ui.test.mjs) | 首版点击后错误地变为 2，真实 iframe 验收失败，修复成 1 后复验；再次失败明确标注，限流暂停不循环，检查期间刷新不重新生成 |
 | [服务入口](../server/http/startup.test.ts)、[HTTP](../server/http/app.test.ts) | 临时配置启动服务、流式回环模型、配额与日志、超限上传及连接处理 |
@@ -81,6 +81,7 @@ npm run coverage
 | [预览模块](../src/preview/preview.test.ts) | HTML 合并、存储限额与消息来源、静态缩略图、独立 ZIP |
 | [工作区](../scripts/studio.test.mjs) | 多轮修改、失败与取消、上下文、历史恢复、项目管理、移动端、真实注册清单的展示契约 |
 | [交互预览](../scripts/preview.test.mjs) | 本地表单、禁止外发、特殊字符持久化、代码与预览切换、异常反馈及人工触发修复 |
+| [源码目录](../scripts/preview.test.mjs) · [Expo](../scripts/expo.test.mjs) · [React](../scripts/react.test.mjs) | 目录折叠、隐藏文件开关、选中隐藏文件后关闭开关回到入口、模板和 ZIP 内容一致、360px 窄屏选文件自动收起 |
 | [访客流程](../scripts/share.test.mjs) | 固定版本、跨浏览器存储隔离、复制、撤销、删除、跨标签页冲突与补偿撤销 |
 | [任务流](../server/http/runs.test.ts) 与 [重连](../scripts/reconnect.test.mjs) | 单次付费请求、网络中断、游标续读、刷新回放、终态过期、显式取消、心跳、内存上限 |
 | [离线编辑](../scripts/offline.test.mjs) | 断网禁止发送，首页与项目草稿分离，恢复网络不自动发送 |
