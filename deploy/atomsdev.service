@@ -9,6 +9,7 @@ Group=atomsstudio
 StateDirectory=atomsdev
 StateDirectoryMode=0700
 Environment=SHARE_DIR=/var/lib/atomsdev
+Environment=QUOTA_FILE=/var/lib/atomsdev/quota.json
 WorkingDirectory=/opt/atomsdev/current
 EnvironmentFile=/etc/atomsdev.env
 ExecStart=/opt/atomsdev/bin/bun /opt/atomsdev/current/server.mjs

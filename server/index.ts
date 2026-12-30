@@ -28,6 +28,8 @@ const api = studioServer({
   origin:env.PUBLIC_ORIGIN,
   timeout:240000,
   limits:new RunLimits({
+    file:env.QUOTA_FILE || '.local/quota.json',
+    minute:number('MINUTE_RUNS_PER_IP',3),perClient:number('CONCURRENT_PER_IP',1),
     hourly:number('HOURLY_RUNS_PER_IP',20),daily:number('DAILY_RUNS',120),concurrent:number('MAX_CONCURRENT',4),
   })
 },(input,emit)=>generate(input,emit,{tools:plugins.tools}))

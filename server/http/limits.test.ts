@@ -1,0 +1,48 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {RunLimits} from './limits.js'
+
+const options={hourly:4,daily:8,concurrent:4,perClient:1,minute:2}
+
+test('rolling minute and hour survive clock boundaries, refused calls do not spend quota',()=>{
+  const limits=new RunLimits(options)
+  const release=limits.reserve('A',3599990)!
+  assert.ok(release)
+  assert.equal(limits.reserve('A',3599991),null)
+  limits.reserve('B',3599992)!()
+  release()
+  release()
+  limits.reserve('A',3600000)!()
+  assert.equal(limits.reserve('A',3600001),null)
+  limits.reserve('A',3659990)!()
+  limits.reserve('A',3660000)!()
+  assert.equal(limits.reserve('A',3800000),null)
+  limits.reserve('A',7200000)!()
+})
+
+test('IPv6 addresses in one /64 share a client budget',()=>{
+  const limits=new RunLimits(options)
+  const release=limits.reserve('2001:db8:0:1::1')!
+  assert.equal(limits.reserve('2001:0db8:0000:0001:0011::2'),null)
+  assert.ok(limits.reserve('2001:db8:0:2::1'))
+  release()
+})
+
+test('restart retains rolling quota but no active leases, and no plain client address is saved',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'atoms-rate-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file=join(dir,'quota.json')
+  const config={...options,daily:2,file}
+  const a='192.0.2.48'
+  new RunLimits(config).reserve(a,1000)!()
+  const restarted=new RunLimits(config)
+  restarted.reserve(a,1001)!()
+  assert.ok(!readFileSync(file,'utf8').includes(a))
+  assert.equal(new RunLimits(config).reserve('b',2000),null)
+  assert.ok(new RunLimits(config).reserve('b',86401000))
+  writeFileSync(file,'bad')
+  assert.throws(()=>new RunLimits(config))
+})

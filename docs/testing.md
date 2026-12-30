@@ -27,7 +27,7 @@ npm run verify
 | [协议](../server/agent/provider.test.ts) | SSE 分片、UTF-8、并行调用、缓存字段、响应损坏与断流 |
 | [校验](../server/agent/validate.test.ts) | 文件清单、依赖、按钮和脚本语法、内联事件处理器 |
 | [工具注册](../server/plugins/catalog.test.ts) 与 [搜索](../server/agent/plugins/search-files.test.ts) | 插件按需启用、重名拒绝、增量搜索、输出边界 |
-| [网关](../server/http/app.test.ts) | 来源、输入、同一 IP/全局/并发限制与脱敏错误 |
+| [网关](../server/http/app.test.ts) 与 [配额](../server/http/limits.test.ts) | 来源、输入、滚动时间窗、IPv6 分组、全局/单来源并发、重启恢复与脱敏错误 |
 | [分享存储](../server/http/shares.test.ts) | 重启后读、过期、容量、并发、无权撤销、删除、响应字段 |
 | [预览模块](../src/preview/preview.test.ts) | HTML 合并、存储限额与消息来源、静态缩略图、独立 ZIP |
 | [工作区](../scripts/studio.test.mjs) | 多轮修改、失败与取消、上下文、历史恢复、项目管理、移动端、真实注册清单的展示契约 |
