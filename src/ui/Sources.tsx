@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronRight, Copy, Eye, EyeOff, FileCode2, FileJson, FileText, Folder, FolderOpen,
-  PanelLeftClose, PanelLeftOpen,
+  ListIndentIncrease, LoaderCircle, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react'
 import type { Files } from '../contract'
 import { projectSources } from '../preview/sources'
+import { canFormat } from './formatSource'
+import type { SourceToken } from './sourceTokens'
 import './sources.css'
 
 const narrow = '(max-width: 760px)'
@@ -56,7 +58,43 @@ function FileTree({paths,selected,pick,prefix=''}:TreeProps) {
   </ul>
 }
 
-function CopySource({value}:{value:string}) {
+interface SourceView {
+  value:string
+  tokens?:SourceToken[]
+  failed?:boolean
+}
+
+function useSourceView(path:string, source:string, format:boolean) {
+  const request = useMemo(()=>({path,source,format}),[path,source,format])
+  const [result,setResult] = useState<{request:typeof request; view:SourceView}>()
+  const supported = canFormat(path)
+  useEffect(()=>{
+    if (!supported) return
+    let worker:Worker
+    let timeout:number
+    const stop = ()=>{
+      clearTimeout(timeout)
+      worker?.terminate()
+    }
+    const done = (view:SourceView)=>{
+      stop()
+      setResult({request,view})
+    }
+    const fallback = ()=>done({value:request.source,failed:true})
+    try {
+      worker = new Worker(new URL('./source.worker.ts', import.meta.url), {type:'module'})
+      worker.onmessage = ({data})=>done(data)
+      worker.onerror = event=>{ event.preventDefault(); fallback() }
+      timeout = window.setTimeout(fallback, 8000)
+      worker.postMessage(request)
+    } catch { fallback() }
+    return stop
+  },[request,supported])
+  const view = result?.request===request ? result.view : undefined
+  return {supported, busy:supported && !view, value:view?.value ?? source, tokens:view?.tokens, failed:view?.failed}
+}
+
+function CopySource({value,busy}:{value:string;busy:boolean}) {
   const [message,setMessage] = useState('')
   useEffect(()=>{
     if (!message) return
@@ -69,13 +107,14 @@ function CopySource({value}:{value:string}) {
       setMessage('已复制')
     } catch { setMessage('请手动复制') }
   }
-  return <button title="复制源码" onClick={copy}><Copy/>{message||'复制'}</button>
+  return <button title="复制源码" disabled={busy} onClick={copy}><Copy/>{message||'复制'}</button>
 }
 
 export function Sources({files}:{files:Files}) {
   const {entry,template,files:generated} = useMemo(()=>projectSources(files),[files])
   const [scaffold,setScaffold] = useState<Files|null>()
   const [selected,select] = useState(entry)
+  const [format,setFormat] = useState(true)
   const [showHidden,setShowHidden] = useState(false)
   const [open,setOpen] = useState(()=>!matchMedia(narrow).matches)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -96,8 +135,11 @@ export function Sources({files}:{files:Files}) {
   },[])
   const sources = { ...scaffold, ...generated }
   const paths = Object.keys(sources).filter(path=>showHidden || !isHidden(path)).sort()
-  const value = sources[selected]
-  if (typeof value!=='string') return <div role="alert">当前版本没有可查看的源码。</div>
+  const source = sources[selected]
+  const {supported,busy,value,tokens,failed} = useSourceView(selected,source,format)
+  const highlighted = useMemo(()=>tokens?.map(([classes,text],i)=>
+    classes ? <span key={i} className={classes}>{text}</span> : text),[tokens])
+  if (typeof source!=='string') return <div role="alert">当前版本没有可查看的源码。</div>
   const close = ()=>{
     setOpen(false)
     toggle.current?.focus()
@@ -117,7 +159,12 @@ export function Sources({files}:{files:Files}) {
         {open?<PanelLeftClose/>:<PanelLeftOpen/>}目录
       </button>
       <span className="source-path" title={selected}>{selected}</span>
-      <CopySource key={selected} value={value}/>
+      {failed && <small role="status">已显示原文</small>}
+      {supported && <button className="source-format" aria-label="格式化代码" aria-pressed={format}
+        title={format?'查看原始源码':'格式化代码'} onClick={()=>setFormat(!format)}>
+        {busy?<LoaderCircle className="spin"/>:<ListIndentIncrease/>}<span>格式化</span>
+      </button>}
+      <CopySource key={selected+format} value={value} busy={busy && format}/>
     </div>
     <div className="source-body">
       {open && <div className="source-shade" onClick={close}/>}
@@ -132,7 +179,7 @@ export function Sources({files}:{files:Files}) {
         {template && !scaffold && <small role="status">{scaffold===null?'模板加载失败，仅显示项目源码':'正在加载模板…'}</small>}
         <FileTree paths={paths} selected={selected} pick={pick}/>
       </nav>
-      <pre key={selected}><span aria-hidden="true" className="lines">{value.split('\n').map((_,i)=>i+1).join('\n')}</span><code>{value}</code></pre>
+      <pre key={selected} aria-busy={busy}><span aria-hidden="true" className="lines">{value.split('\n').map((_,i)=>i+1).join('\n')}</span><code>{highlighted ?? value}</code></pre>
     </div>
   </div>
 }

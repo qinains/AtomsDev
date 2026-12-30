@@ -126,6 +126,7 @@ test('multi-turn preview, persisted application data, working context, restore a
   assert.equal(await page.locator('.checkpoint').count(),3)
   await page.getByText('代码',{exact:true}).click()
   await page.getByText('app.js',{exact:true}).click()
+  await page.getByTitle('查看原始源码').click()
   assert.equal(await page.locator('code').textContent(),first.files['app.js'])
   const download=page.waitForEvent('download')
   await page.getByTitle('下载源码').click()

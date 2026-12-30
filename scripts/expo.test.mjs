@@ -65,6 +65,7 @@ test('Expo target mounts TSX only in a sandbox, exports runnable web and native 
   assert.equal(await page.evaluate(() => 'AtomsExpo' in window), false)
   await page.getByRole('button', { name: '代码', exact: true }).click()
   const sources = page.locator('.sources')
+  await sources.getByTitle('查看原始源码').click()
   const tree = sources.getByRole('navigation', { name: '项目文件' })
   const item = name => tree.getByRole('button', { name, exact: true })
   const code = sources.locator('pre code')

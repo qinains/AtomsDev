@@ -84,6 +84,7 @@ test('React Web target renders typed hooks, local UI imports, icons and utilitie
   assert.ok(pkg.dependencies.react && pkg.dependencies['lucide-react'])
   await page.getByRole('button', { name: '代码', exact: true }).click()
   const sources = page.locator('.sources')
+  await sources.getByTitle('查看原始源码').click()
   const tree = sources.getByRole('navigation', { name: '项目文件' })
   assert.equal(await tree.getByRole('button', { name: 'src', exact: true }).getAttribute('aria-expanded'), 'true')
   assert.equal(await tree.getByTitle('src/App.tsx', { exact: true }).getAttribute('aria-current'), 'true')
