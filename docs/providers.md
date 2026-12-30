@@ -1,10 +1,10 @@
 # 模型与网关配置
 
-首页和工作区输入框左下角可选择模型。**选项是管理员配置的一条连接，不是浏览器直连的 API。** 同一模型可以配置不同协议、部署地址或租户。切换只影响下一次提交，原项目的代码、需求、摘要和所选历史可继续使用。切换到另一个供应商也意味着后续需求和被读取的文件会发送给那个供应商。
+点击首页或工作区输入框下方、模式选择旁的模型名称即可切换。**选项是管理员配置的一条连接，不是浏览器直连的 API。** 同一模型可以配置不同协议、部署地址或租户。切换只影响下一次提交，原项目的代码、需求、摘要和所选历史可继续使用。切换到另一个供应商也意味着后续需求和被读取的文件会发送给那个供应商。
 
 ## 最快体验
 
-只设置 `DEEPSEEK_API_KEY` 时沿用单模型模式。要用同一个 Key 体验三种协议，在本地 `.env` 中再加一行，重启服务：
+在线 Demo 没有输入 Key 的入口。自托管时，在项目根目录复制 `.env.example` 为 `.env`，填写 `DEEPSEEK_API_KEY=` 右边的值，重启服务。只设置该 Key 时沿用单模型模式。要用同一个 Key 体验三种协议，在本地 `.env` 中再加一行：
 
 ```dotenv
 AI_PROVIDERS_FILE=deploy/providers.deepseek.json
@@ -14,7 +14,7 @@ AI_PROVIDERS_FILE=deploy/providers.deepseek.json
 
 ## 配置自己的 Provider
 
-在开发机上，把下方数组保存为 `.local/providers.json`，`.env` 中设置 `AI_PROVIDERS_FILE=.local/providers.json`。在服务端环境里分别设置所需的密钥；模型名用账号实际可用、支持流式工具调用的型号替换，删去不用的选项。也可用 `AI_PROVIDERS` 设置整个 JSON 数组字符串，不与文件同时设置。
+在开发机上，执行 `mkdir -p .local`，把下方数组保存为 `.local/providers.json`，`.env` 中设置 `AI_PROVIDERS_FILE=.local/providers.json`。在服务端环境里分别设置所需的密钥；模型名用账号实际可用、支持流式工具调用的型号替换，删去不用的选项。也可用 `AI_PROVIDERS` 设置整个 JSON 数组字符串，不与文件同时设置。
 
 ```json
 [
@@ -44,6 +44,8 @@ AI_PROVIDERS_FILE=deploy/providers.deepseek.json
 ```
 
 默认为首项，可用 `AI_DEFAULT_PROVIDER=openai-responses` 指定。显式列表会**替换**旧的 DeepSeek 单模型配置，不会根据机器上其他 Key 自动添加选项。服务启动时检查 ID 唯一、协议、地址、环境变量和请求头；错误会阻止启动，不会偷偷切换供应商。修改后重启并刷新页面。`GET /api/config` 可检查公开清单，不会触发推理。
+
+若启动时报 `Invalid AI provider configuration: profiles[1].apiKeyEnv`，请检查数组中**第二项**。每项都必须设置 `apiKeyEnv`（本机网关也不例外），写环境变量名，不写密钥。名称以大写字母或下划线开头，只含大写字母、数字、下划线，不能以 `VITE_` 开头。密钥和自定义请求头的值必须非空且只含可打印 ASCII 字符。详见[配置校验](../server/providers.ts)。
 
 确认模型支持图片与工具混合调用后，设置 `"vision": true`。自定义连接默认仅允许文本和文档；三种协议都支持[图片附件](attachments.md)。是否可识图也随清单公开，前端和服务端均会校验。
 

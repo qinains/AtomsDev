@@ -32,14 +32,70 @@
 
 ## 给构建 Agent 增加一个工具
 
-从首页「使用帮助 → 扩展能力」或项目「上下文 → 扩展能力」检查当前启用的工具、模型和渲染器。工具名称来自运行中的服务端，而非写死在界面里。两种已启用的工具插件：
+从首页「使用帮助 → 扩展能力」或项目「上下文 → 扩展能力」检查当前启用的工具、模型和渲染器。工具名称来自运行中的服务端，而非写死在界面里。仓库默认注册了两个工具插件：
 
 - [search_files](../server/agent/plugins/search-files.ts)：按字面量查找现有代码，只返回少量片段及文件偏移。适用于「把保存按钮改成蓝色」等定点修改。
 - [inspect_structure](../server/plugins/structure.ts)：只列出静态 HTML 中的页面标题、控件与 ID，适合「先查看页面结构，再给表单字段补充标签」。不执行脚本，不等同于检查运行后的 DOM。
 
-## 先试一次配置变更
+### 先试一次配置变更
 
 在本地 `.env` 添加 `ENABLED_PLUGINS=search_files`，重启服务，刷新页面。能力清单中只会有一个扩展工具，模型请求中的扩展也同步减少；三个内置工具不变。设为空字符串表示关闭全部扩展，移除配置则加载全部已注册扩展。拼写错误会阻止启动，避免静默回退。
+
+### 实现一个统计文件数的插件
+
+先运行 `npx tsx --test server/plugins/catalog.test.ts`，确认[原有注册表契约](../server/plugins/catalog.test.ts)通过。以下示例仅对轻量网页开放，读取文件名而非内容，不需要改 Agent 主循环。
+
+**第一步：写行为测试。** 新建 `server/plugins/count.test.ts`。此时插件还未注册，测试应在查找工具时失败。
+
+```ts
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {WorkingHistory} from '../agent/history.js'
+import {catalog} from './catalog.js'
+
+test('count_project_files reports only the number of draft files', async () => {
+  const tool = catalog().tools.find(t => t.name === 'count_project_files')
+  assert.ok(tool)
+  const events: unknown[] = []
+  const result = await tool.run({}, {
+    files: {'index.html':'<p>example</p>', 'app.js':'void 0'},
+    signal: new AbortController().signal,
+    history: new WorkingHistory(undefined, () => {}),
+    emit: event => { events.push(event) },
+  })
+  assert.deepEqual(JSON.parse(result), {count:2})
+  assert.deepEqual(events, [{type:'tool', name:tool.name, detail:'2 个文件'}])
+})
+```
+
+**第二步：实现工具。** 新建 `server/plugins/count.ts`：
+
+```ts
+import type {ToolPlugin} from '../agent/tools.js'
+
+export const countFiles: ToolPlugin = {
+  name: 'count_project_files',
+  description: 'Count the files of the current draft without reading their content.',
+  parameters: { type: 'object', properties: {}, additionalProperties: false },
+  run(args, {files, emit}) {
+    if (Object.keys(args).length) throw Error('No arguments expected')
+    const count = Object.keys(files).length
+    emit({type:'tool', name:'count_project_files', detail:count+' 个文件'})
+    return JSON.stringify({count})
+  }
+}
+```
+
+**第三步：注册并复验。** 在 [installed.ts](../server/plugins/installed.ts) 顶部加入 `import {countFiles} from './count.js'`，向 `installedTools` 数组追加 `{ label: '统计文件数量', tool: countFiles },`。如果设置了 `ENABLED_PLUGINS`，在原列表中追加 `count_project_files`，否则不需要改环境配置。
+
+```bash
+npx tsx --test server/plugins/count.test.ts server/plugins/catalog.test.ts
+npm run build
+```
+
+重启后在 `/api/config` 的 `tools` 中查找 `count_project_files`。注册成功只说明工具可用；要确认模型确实调用过，请在已有轻量网页中要求「先统计当前草稿文件数，再把文件数显示在页脚」，检查构建记录里的工具事件。模型不一定会选用它，离线测试才是确定性的行为检查。
+
+内置工具与扩展工具不得重名。异步工具必须遵守 `signal`，校验参数并限制结果大小。下线时先通过 `ENABLED_PLUGINS` 仅保留其他工具并重启，确认清单已更新，再移除注册及示例文件。
 
 ## 扩展 React 和 Expo
 
@@ -50,35 +106,6 @@
 - **渲染与导出**：[TSX 渲染器](../src/preview/tsx.ts) 按需加载预编译依赖；[Vite 插件](../scripts/preview-runtime.ts) 不接收模型输入。ZIP 内合并对应的 [Web](../templates/react) 或 [Expo](../templates/expo) 工程和模型生成的入口；独立 HTML 复用相同预览器。项目名称、需求、上下文与 API Key 不会被模板自动插入源码。
 
 例如增加一个 React 的 Label 组件：在 `templates/react/src/components/ui/label.tsx` 实现并具名导出 `Label`，在 `uiModules` 中增加 `'@/components/ui/label':['Label']`。如果依赖新包，应将它安装到 `templates/react` 工作区并更新锁文件。重新构建工作台，用[浏览器用例](../scripts/react.test.mjs)验证输入框的标签关联、离线交互与 ZIP 文件清单，最后在导出的工程中运行类型检查和构建。不要在服务端运行生成代码。
-
-## 实现一个统计文件数的插件
-
-先在 [catalog.test.ts](../server/plugins/catalog.test.ts) 看可运行的契约测试，执行 `npx tsx --test server/plugins/catalog.test.ts`。然后新建 `server/plugins/count.ts`：
-
-```ts
-import type { ToolPlugin } from '../agent/tools.js'
-
-export const countFiles: ToolPlugin = {
-  name: 'count_files',
-  description: 'Count the files of the current draft without reading their content.',
-  parameters: { type: 'object', properties: {}, additionalProperties: false },
-  run(_, { files, emit }) {
-    const count = Object.keys(files).length
-    emit({type:'tool', name:'count_files', detail:count+' 个文件'})
-    return JSON.stringify({count})
-  }
-}
-```
-
-在 [installed.ts](../server/plugins/installed.ts) 导入插件，并向 `installedTools` 增加一项：
-
-```ts
-import {countFiles} from './count.js'
-// 在 installedTools 数组中添加：
-// { label: '统计文件数量', tool: countFiles },
-```
-
-若设置了允许清单，请加入新名称。无需修改对话 UI、流式协议或 Agent 循环。内置工具与扩展工具不得重名。工具可同步或异步；异步工具必须遵守 signal，校验参数并限制结果大小。模型可能不选择使用某个工具，验收时应检查注册清单、离线调用与实际工具事件三者，不把可用误当成已执行。
 
 ## 其他扩展边界
 
