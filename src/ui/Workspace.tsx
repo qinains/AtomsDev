@@ -1,10 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  Braces, Check, ChevronDown, Code2, Copy, Eye, History, Layers3, LoaderCircle, Maximize2,
+  Braces, Check, ChevronDown, Code2, Eye, History, Layers3, LoaderCircle, Maximize2,
   Minimize2, Monitor, Paperclip, RefreshCw, RotateCcw, Smartphone, Tablet, Target, Terminal, X,
 } from 'lucide-react'
-import type { AgentEvent, AppProps, Files } from '../contract'
+import type { AgentEvent, AppProps } from '../contract'
 import { Preview } from '../preview'
+import { Sources } from './Sources'
 import { Composer, when } from './Composer'
 import { Mark } from './Art'
 import { ExpoStage } from './ExpoStage'
@@ -126,28 +127,6 @@ function Conversation({app,inspect,chat}: {app:AppProps;inspect:()=>void;chat:bo
   </aside>
 }
 
-function Sources({files}: {files:Files}) {
-  const [picked,select]=useState('index.html')
-  const [copied,confirm]=useState('')
-  const file = Object.hasOwn(files,picked)?picked:Object.keys(files)[0]
-  if (!file) return null
-  const value = files[file] || ''
-  const copy = async()=>{
-    try {
-      await navigator.clipboard.writeText(value)
-      confirm('已复制')
-    } catch { confirm('请手动复制') }
-    setTimeout(()=>confirm(''),2000)
-  }
-  return <div className="sources">
-    <div className="file-list">
-      <div>{Object.keys(files).map(name=><button key={name} onClick={()=>select(name)} className={file===name?'active':''}>{name}</button>)}</div>
-      <button title="复制源码" className="text-button" onClick={copy}><Copy size={14}/>{copied||'复制'}</button>
-    </div>
-    <pre key={file}><span aria-hidden="true" className="lines">{value.split('\n').map((_,i)=>i+1).join('\n')}</span><code>{value}</code></pre>
-  </div>
-}
-
 const devices = [
   { title:'桌面', width:'100%', Icon:Monitor },
   { title:'平板', width:'768px', Icon:Tablet },
@@ -227,7 +206,7 @@ export function Workspace({app,inspect}:{app:AppProps;inspect:()=>void}) {
         <strong>{heading}</strong>
         <span>{description}</span>
       </div>}
-      {code && current && <Sources files={current.files}/>}
+      {code && current && <Sources key={current.id} files={current.files}/>}
     </div>
   </main>
 }

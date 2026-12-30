@@ -311,15 +311,6 @@ dialog::backdrop { background:#25201944; backdrop-filter:blur(4px) }
 .empty-stage .atom-mark { margin-bottom:6px; width:49px; height:49px }
 .building .atom-mark { animation:spin 7s linear infinite }
 .empty-stage strong { font-size:18px }
-.sources { flex:1; min-height:0; background:#242521; color:#f1efe6; display:flex; flex-direction:column }
-.file-list { display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #ffffff24; background:#1b1c19; font-size:13px }
-.file-list>div { display:flex; align-items:center; overflow:auto }
-.file-list button { color:#cac8c3; padding:11px 15px }
-.file-list button.active { background:#242521; color:white; box-shadow:inset 0 2px var(--orange) }
-.file-list .text-button:hover:enabled { color:white; background:#ffffff0a }
-.sources pre { padding:16px 18px; font:13px/1.8 ui-monospace,Menlo,monospace; overflow:auto; display:flex; align-items:flex-start }
-.sources code { font:inherit; padding-right:20px }
-.lines { user-select:none; text-align:right; color:#a3a39b; padding-right:20px }
 
 @media (max-height:790px) and (min-width:1000px) {
   .landing { padding-top:8px }

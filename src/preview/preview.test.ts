@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { bootstrap, readSnapshot, receiveFrame, storageKey, storageLimit } from './bridge.js'
 import { Preview, projectArchive, removeProjectStorage } from './index.js'
 import { renderDocument } from './render.js'
+import { projectSources } from './sources.js'
 
 const files = {
   'index.html': '<head><link rel="stylesheet" href="./styles.css?v=1"></head><h1>Hi</h1><script src="/app.js"></script>',
@@ -82,12 +83,32 @@ for (const [file, name] of [['app/index.tsx', '手机应用'], ['src/App.tsx', '
 }
 
 test('export contains standalone app and original files, never caller-controlled paths', async () => {
-  const blob = await projectArchive({ ...files, '../outside.txt': 'bad' })
+  const project = { ...files, '../outside.txt': 'bad', '.env': 'private', '.editorconfig': 'bad' }
+  const sources = projectSources(project)
+  assert.equal(sources.entry, 'source/index.html')
+  assert.deepEqual(Object.keys(sources.files).sort(), ['.editorconfig', 'source/app.js', 'source/index.html', 'source/styles.css'])
+  assert.match(sources.files['.editorconfig'], /indent_size = 2/)
+  const blob = await projectArchive(project)
   const zip = await JSZip.loadAsync(await blob.arrayBuffer())
+  for (const [path, content] of Object.entries(sources.files)) {
+    assert.equal(await zip.file(path)?.async('string'), content)
+  }
+  assert.equal(zip.file('.env'), null)
   assert.equal(await zip.file('index.html')?.async('string'), renderDocument(files))
   assert.equal(await zip.file('source/index.html')?.async('string'), files['index.html'])
   assert.equal(await zip.file('source/app.js')?.async('string'), files['app.js'])
   assert.ok(!Object.keys(zip.files).some(key => key.includes('outside.txt')))
+})
+
+test('the source browser can read the generated screen without loading a scaffold or mutating the version', () => {
+  for (const entry of ['src/App.tsx', 'app/index.tsx']) {
+    const project = Object.freeze({ [entry]: 'screen' })
+    const sources = projectSources(project)
+    assert.equal(sources.entry, entry)
+    assert.equal(sources.files[entry], 'screen')
+    assert.equal(sources.template?.entry, entry)
+    assert.deepEqual(Object.keys(project), [entry])
+  }
 })
 
 test('unsupported projects and legacy framesets cannot become blank previews or partial archives', async () => {
@@ -108,7 +129,7 @@ test('single-file export needs no optional sources and strips inert external dep
     '<main>offline</main><embed src="unused"><object data="unused"></object>'
   const blob = await projectArchive({ 'index.html': html })
   const zip = await JSZip.loadAsync(await blob.arrayBuffer())
-  assert.deepEqual(Object.keys(zip.files).filter(name => !zip.files[name].dir).sort(), ['index.html', 'source/index.html'])
+  assert.deepEqual(Object.keys(zip.files).filter(name => !zip.files[name].dir).sort(), ['.editorconfig', 'index.html', 'source/index.html'])
   const offline = await zip.file('index.html')!.async('string')
   assert.match(offline, /<main>offline<\/main>/)
   assert.doesNotMatch(offline, /unused|<link/)

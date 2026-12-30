@@ -82,6 +82,24 @@ test('React Web target renders typed hooks, local UI imports, icons and utilitie
   }
   const pkg = JSON.parse(await zip.file('package.json').async('string'))
   assert.ok(pkg.dependencies.react && pkg.dependencies['lucide-react'])
+  await page.getByRole('button', { name: '代码', exact: true }).click()
+  const sources = page.locator('.sources')
+  const tree = sources.getByRole('navigation', { name: '项目文件' })
+  assert.equal(await tree.getByRole('button', { name: 'src', exact: true }).getAttribute('aria-expanded'), 'true')
+  assert.equal(await tree.getByTitle('src/App.tsx', { exact: true }).getAttribute('aria-current'), 'true')
+  for (const folder of ['components', 'ui']) {
+    const item = tree.getByRole('button', { name: folder, exact: true })
+    assert.equal(await item.getAttribute('aria-expanded'), 'false')
+    await item.click()
+  }
+  for (const path of ['src/components/ui/button.tsx', 'package.json', 'src/main.tsx', 'src/App.tsx']) {
+    const file = tree.getByRole('button', { name: path.split('/').at(-1), exact: true })
+    await file.click()
+    assert.equal(await file.getAttribute('title'), path)
+    assert.equal(await file.getAttribute('aria-current'), 'true')
+    assert.equal(await sources.locator('.source-path').textContent(), path)
+    assert.equal(await sources.locator('pre code').textContent(), await zip.file(path).async('string'))
+  }
   const html = await zip.file('offline.html').async('string')
   const url = origin + '/offline.html'
   await page.route('**/*', route => {

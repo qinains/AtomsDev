@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Files } from '../../shared.js'
 import { bootstrap, readSnapshot, receiveFrame, storageKey } from './bridge.js'
 import { renderDocument, renderers, resolveRenderer, type Renderer } from './render.js'
+import { projectSources } from './sources.js'
 
 export { renderers, type Renderer } from './render.js'
 
@@ -98,19 +99,11 @@ function Frame({ files, projectId, thumbnail, onError, title, className, plugin 
 export async function projectArchive(files: Files) {
   const { default: JSZip } = await import('jszip')
   const zip = new JSZip()
-  const plugin = renderers.find(item => item.supports(files))
+  const { plugin, template, files: sources } = projectSources(files)
   const html = renderDocument(files, 'export', plugin && [await resolveRenderer(plugin)])
-  if (plugin?.template) {
-    const { entry, offline, files: loadFiles } = plugin.template
-    for (const [name, content] of Object.entries(await loadFiles())) zip.file(name, content)
-    zip.file(entry, files[entry])
-    zip.file(offline, html)
-  } else {
-    zip.file('index.html', html)
-    for (const name of ['index.html', 'app.js', 'styles.css']) {
-      if (typeof files[name] === 'string') zip.file('source/' + name, files[name]!)
-    }
-  }
+  const scaffold = await template?.files()
+  for (const [name, content] of Object.entries({ ...scaffold, ...sources })) zip.file(name, content)
+  zip.file(template?.offline ?? 'index.html', html)
   return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' })
 }
 

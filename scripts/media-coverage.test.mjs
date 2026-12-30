@@ -172,10 +172,12 @@ test('a failed runtime download leaves source available and does not blame app c
   const source = 'import React from "react"; export default function App() { return <p>Hi</p> }'
   const page = await setup(t, { 'src/App.tsx': source })
   await page.route('**/reactRuntime*', route => route.abort())
+  await page.route('**/reactTemplate*', route => route.abort())
   await build(page, 'Preview offline')
   await page.locator('.stage [role=alert]').filter({ hasText: /预览模块加载失败/ }).waitFor()
   assert.equal(await page.getByText('AI 修复', { exact: true }).count(), 0)
   await page.getByRole('button', { name: '代码', exact: true }).click()
+  await page.getByText('模板加载失败，仅显示项目源码').waitFor()
   assert.equal(await page.locator('pre code').textContent(), source)
 })
 

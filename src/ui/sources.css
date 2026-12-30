@@ -1,0 +1,50 @@
+.sources {
+  --divider:#ffffff1a;
+  flex:1; min-height:0; display:flex; flex-direction:column;
+  background:#242521; color:#f1efe6; color-scheme:dark; font-size:13px;
+}
+.sources button { color:#d5d4ce; border-radius:6px; padding:6px 8px; white-space:nowrap; flex-shrink:0 }
+.sources button:hover { color:white; background:#ffffff0e }
+.sources button:focus-visible { outline-offset:-2px }
+.sources svg { width:15px; height:15px }
+.source-toolbar,.source-label { display:flex; align-items:center; justify-content:space-between }
+.source-toolbar { padding:6px 8px; gap:10px; border-bottom:1px solid var(--divider); background:#1b1c19 }
+.source-path,.source-body li span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.source-path {
+  flex:1; padding-left:13px; border-left:1px solid #ffffff30;
+  font:13px/1.5 ui-monospace,Menlo,monospace;
+}
+.source-body { flex:1; min-height:0; display:flex; position:relative }
+.source-body nav {
+  flex:0 0 clamp(186px,24%,248px); min-width:0; overflow:auto;
+  background:#1e1f1c; border-right:1px solid var(--divider); padding:0 6px 12px;
+}
+.source-label { padding:7px 0 5px 8px; font-size:12px; color:#aaa9a1; font-weight:600 }
+.source-label button { font-weight:450; gap:5px }
+.source-label [aria-pressed=true] { background:#ff8c461c; color:#ffb487 }
+.source-body small { display:block; padding:4px 8px; color:#cfcdc2 }
+.source-body ul { list-style:none; margin:0; padding:0 }
+.source-body ul ul { margin-left:14px; padding-left:4px; border-left:1px solid var(--divider) }
+.source-body li button { width:100%; justify-content:flex-start; margin:1px 0; gap:6px }
+.source-body .folder-arrow { width:12px; color:#aeafa9 }
+.source-body [aria-expanded=true] .folder-arrow { transform:rotate(90deg) }
+.folder-icon { color:#f5be83 }
+.file-icon { margin-left:18px; color:#a5babd }
+.source-body [aria-current=true] { background:#ff8c4621; color:#fff1df; box-shadow:inset 2px 0 #f38046 }
+.source-body [aria-current=true] svg { color:#ffae7e }
+.sources pre {
+  flex:1; margin:0; min-width:0; overflow:auto; padding:14px 18px; display:flex; align-items:flex-start;
+  font:13px/1.8 ui-monospace,Menlo,monospace; tab-size:2;
+}
+.sources code { font:inherit; padding-right:20px }
+.sources .lines { user-select:none; text-align:right; color:#a3a39b; padding-right:20px }
+.source-shade { display:none }
+@media (max-width:760px) {
+  .source-shade { display:block; position:absolute; inset:0; background:#0006 }
+  .source-body nav { position:absolute; inset:0 auto 0 0; width:min(278px,88%); box-shadow:5px 0 20px #0003 }
+  .source-body li button { min-height:40px }
+  .source-toolbar { gap:4px; padding:5px }
+  .source-path { padding-left:8px; font-size:12px }
+  .sources pre { padding:12px 10px }
+  .sources .lines { padding-right:12px }
+}
