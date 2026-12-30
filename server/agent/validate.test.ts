@@ -43,6 +43,17 @@ test('non-executable MIME strings and invalid inline handlers cannot satisfy but
   check('<button>Run</button><script type="TEXT/JAVASCRIPT">document.onclick = function(){}</script>')
 })
 
+test('classic scripts share globals but not handler or function locals', () => {
+  const html = '<button onclick="const clock=0">Go</button><script>let clock=0</script>'
+  for (const script of ['const clock=1', 'function clock(){}', 'class clock {}', 'var clock=1']) {
+    assert.throws(() => validate({ 'index.html': html, 'app.js': script }), /Duplicate global.*clock/)
+  }
+  assert.throws(() => check(html + '<script>let clock=2</script>'), /Duplicate global/)
+  validate({ 'index.html': html, 'app.js': '(()=>{const clock=3})()' })
+  check('<p>OK</p><script>var x=0</script><script>var x=1</script>')
+  check(html + '<script type="application/json">{"clock":1}</script>')
+})
+
 test('invalid scripts and detached JS report source file names without running code', () => {
   assert.throws(() => check('<div>Page</div><script>let broken =</script>'), /index.html:/)
   assert.throws(() => validate({ 'index.html': '<div>Page</div>', 'app.js': 'return true' }), /app.js:/)

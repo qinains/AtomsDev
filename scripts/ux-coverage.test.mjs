@@ -313,12 +313,121 @@ test('a running revision blocks competing actions but keeps history and archived
   await page.locator('.checkpoint').nth(2).waitFor()
 })
 
+test('a pending proposal locks both restore controls until explicitly resolved, including after reload',async t=>{
+  const {page,send,idea,dialog}=await setup(t)
+  await send('第一个版本')
+  await send('第二个版本')
+  const proposal='保留第二版，在此基础上增加筛选'
+  let requests=0
+  await page.route('**/api/generate',route=>{
+    requests++
+    assert.equal(route.request().postDataJSON().mode,'plan')
+    return route.fulfill({body:JSON.stringify({type:'done',result:{files:{},reply:'',state:null,proposal}})+'\n'})
+  })
+  await page.getByTitle('选择模式').click()
+  await dialog.getByText('计划',{exact:true}).click()
+  await page.locator('input[type=file]').setInputFiles({name:'plan.txt',mimeType:'text/plain',buffer:Buffer.from('筛选')})
+  const attachment=page.locator('.attachment-chip')
+  await attachment.waitFor()
+  await idea.fill('增加筛选')
+  await idea.press('Enter')
+  const view=button(page,'查看计划')
+  await view.waitFor()
+  const restore=button(page.locator('.transcript'),'恢复')
+  assert.ok(await restore.isDisabled())
+  await page.locator('.chat-pane').getByText(/先.*计划.*恢复/).waitFor()
+  await page.getByTitle('历史版本').click()
+  assert.ok(await button(dialog,'恢复').isDisabled())
+  await dialog.getByText(/先.*计划.*恢复/).waitFor()
+  await page.reload()
+  await attachment.waitFor()
+  assert.ok(await restore.isDisabled())
+  assert.equal(await idea.inputValue(),'增加筛选')
+  await view.click()
+  assert.equal(await dialog.getByLabel('编辑计划').inputValue(),proposal)
+  await button(dialog,'放弃计划').click()
+  await restore.click()
+  await page.locator('.checkpoint').nth(2).waitFor()
+  await page.frameLocator('.stage iframe').getByText('修改 1',{exact:true}).waitFor()
+  assert.equal(requests,1)
+})
+
+test('long chats page backwards with absolute version numbers; all versions stay restorable outside the mounted window',async t=>{
+  const {page,dialog,send,calls}=await setup(t,390)
+  await send('长会话')
+  // Populate a realistic archive without running forty extra generation requests.
+  await page.evaluate(()=>new Promise((resolve,reject)=>{
+    const open=indexedDB.open('atomsdev.studio')
+    open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{
+      const tx=open.result.transaction('projects','readwrite')
+      const store=tx.objectStore('projects')
+      const read=store.get(location.hash.slice(1))
+      read.onsuccess=()=>{
+        const row=read.result
+        const base=row.versions[0]
+        row.versions=Array.from({length:43},(_,i)=>({
+          ...base,id:'v'+(i+1),prompt:'第 '+(i+1)+' 条需求',createdAt:base.createdAt+i,
+          files:{'index.html':'<h1>快照 '+(i+1)+'</h1>'},
+          events:[{type:'status',text:'写入快照 '+(i+1)}],
+          state:{...base.state,note:'记忆 '+(i+1)},
+        }))
+        store.put({...row,currentId:'v43',updatedAt:base.createdAt+43})
+      }
+      tx.oncomplete=()=>{open.result.close();resolve()}
+      tx.onabort=()=>reject(tx.error)
+    }
+  }))
+  await page.reload()
+  await button(page,'对话').click()
+  const more=button(page,'加载更早记录')
+  const turns=page.locator('.turn')
+  const transcript=page.locator('.transcript')
+  await more.waitFor()
+  assert.equal(await turns.count(),20)
+  assert.equal(await turns.first().locator('.checkpoint span').first().innerText(),'V24')
+  assert.equal(await turns.last().locator('.checkpoint span').first().innerText(),'V43')
+  assert.equal(await transcript.locator('.step-label').count(),0)
+  await transcript.evaluate(el=>{el.scrollTop=0})
+  const previous=transcript.getByText('第 24 条需求',{exact:true})
+  const y=(await previous.boundingBox()).y
+  await more.click()
+  await transcript.getByText('第 4 条需求',{exact:true}).waitFor()
+  assert.equal(await turns.count(),40)
+  assert.ok(Math.abs((await previous.boundingBox()).y-y)<3,'加载早期记录不应跳离原阅读位置')
+  await more.click()
+  assert.equal(await turns.count(),43)
+  assert.equal(await more.count(),0)
+  await turns.first().locator('.steps summary').click()
+  await turns.first().getByText('写入快照 1',{exact:true}).waitFor()
+  await page.getByTitle('返回首页').click()
+  await page.locator('.project-card .idea-card').click()
+  await button(page,'对话').click()
+  assert.equal(await turns.count(),20)
+  await page.getByTitle('历史版本').click()
+  assert.equal(await dialog.locator('.version-item').count(),43)
+  const oldest=dialog.locator('.version-item').filter({has:page.getByText('V1',{exact:true})})
+  await button(oldest,'恢复').click()
+  await page.frameLocator('.stage iframe').getByText('快照 1',{exact:true}).waitFor()
+  await button(page,'对话').click()
+  assert.equal(await turns.count(),20)
+  await turns.last().getByText('V44',{exact:true}).waitFor()
+  await page.getByTitle('上下文详情').click()
+  await dialog.getByText('记忆 1',{exact:true}).waitFor()
+  await dialog.getByText(/最多可检索 64 轮/).waitFor()
+  await page.keyboard.press('Escape')
+  await send('恢复后修改')
+  assert.equal(calls[1].state.note,'记忆 1')
+  assert.equal(calls[1].files['index.html'],'<h1>快照 1</h1>')
+})
+
 test('restore from chat, copy the selected source, escape full screen and recover from blocked downloads',async t=>{
   const {page,send,calls}=await setup(t)
   await send('建立页面')
   await send('修改颜色')
   const first=page.locator('.turn').first()
   await first.locator('.steps summary').click()
+  await first.locator('.step-label').waitFor()
   assert.deepEqual(await first.locator('.step-label').allTextContents(),['写入代码 · 20'])
   await button(first,'恢复').click()
   await page.locator('.checkpoint').nth(2).waitFor()

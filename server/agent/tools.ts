@@ -21,7 +21,7 @@ export interface ToolPlugin extends Definition {
 
 const text = { type: 'string' }
 const keep = { type: 'array', items: { type: 'integer' }, description: 'Original IDs to retain, strictly increasing.' }
-const note = { ...text, description: 'New short memory of product decisions and user constraints, not private reasoning.' }
+const note = { ...text, description: 'Updated memory (max 1200 characters): carry forward current decisions, exact UI contracts and deferred user requirements. No private reasoning or attachment contents.' }
 
 const contextHistory: ToolPlugin = {
   name: 'context_history',
@@ -118,7 +118,7 @@ const saveProject = (target: 'app' | 'expo' | 'react'): ToolPlugin => ({
     }
     emit({ type: 'tool', name: 'validate_project', detail: check + '检查通过' })
     try {
-      history.select(args.keep, args.note, true)
+      history.select(args.keep, args.note, 'memory')
     } catch {
       // Bad memory metadata must not discard an otherwise valid project.
       emit({ type: 'context', action: 'rejected', detail: '上下文引用无效，已保留原视图' })

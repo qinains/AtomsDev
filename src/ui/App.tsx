@@ -7,7 +7,7 @@ import {
 import type { AgentEvent, AppProps, Project } from '../contract'
 import { Preview, downloadProject, renderers } from '../preview'
 import { DashboardArt, FocusArt, Mark, Sculpture, TravelArt } from './Art'
-import { Workspace } from './Workspace'
+import { pendingPlanHint, Workspace } from './Workspace'
 import { Composer, when } from './Composer'
 import { goalLimit, resumeNotice, targetOptions } from './composerPlugins'
 import { Overlay } from './Overlay'
@@ -185,7 +185,7 @@ function Context({app}:{app:AppProps}) {
   const actions = [...versions.map(v=>v.events),...(app.run?[app.run.events]:[])]
     .flatMap((rows,i)=>rows.flatMap(row=>row.type==='context'?[{...row,version:i+1}]:[])).reverse()
   return <section className="context-report">
-    <p>智能体按需保留对话、折叠无关细节。未选中的历史仍可检索，不会改写原始对话。</p>
+    <p>智能体最多可检索 64 轮，超长时提前裁剪。选中项和摘要用于下一轮，不影响本机保存的版本记录。</p>
     <WorkingMemory state={app.current?.state}/>
     <h3>{app.run?'本次构建':'当前版本'} · Token 用量</h3>
     {usage ? <dl>
@@ -236,11 +236,12 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
   if (modal.kind==='history') {
     const versions = app.project?.versions || []
     return <Overlay title="历史版本" close={close}>
-      <p>{versions.length?'恢复将创建一份新版本，保留已有的所有修改记录。':'首次构建成功后即可查看历史版本。'}</p>
+      <p>{app.proposal && versions.length>1?pendingPlanHint:versions.length?'恢复将创建一份新版本，保留已有的所有修改记录。':'首次构建成功后即可查看历史版本。'}</p>
       {[...versions].reverse().map((v,i)=><div className="version-item" key={v.id}>
         <div><strong>V{versions.length-i}</strong><small>{when(v.createdAt)}</small><p>{v.prompt}</p></div>
         {app.current?.id===v.id?<span className="current"><Check size={14}/>当前</span>:
-        <button className="secondary" disabled={Boolean(app.run || app.pausedGoal)} onClick={()=>{app.restore(v.id); close()}}>恢复</button>}
+        <button className="secondary" disabled={Boolean(app.run || app.pausedGoal || app.proposal)}
+          title={app.proposal?pendingPlanHint:undefined} onClick={()=>{app.restore(v.id); close()}}>恢复</button>}
       </div>)}
     </Overlay>
   }

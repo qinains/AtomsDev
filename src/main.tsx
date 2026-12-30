@@ -166,6 +166,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
 
   function restore(key:string) {
     if (!project || busy.current || project.goalJob) return
+    if (project.proposal) return setError('请先确认构建或放弃计划，再恢复版本。')
     const index = project.versions.findIndex(v=>v.id===key)
     if (index===-1 || key===current?.id) return
     const version = project.versions[index]

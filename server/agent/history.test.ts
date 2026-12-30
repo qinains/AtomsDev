@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { WorkingHistory } from './history.js'
-import type { ToolCall } from './provider.js'
+import type { Emit, ToolCall } from './provider.js'
 
 const noop = () => {}
 const first = { id: 1, request: 'green header', reply: 'done' }
@@ -9,6 +9,110 @@ const second = { id: 2, request: 'dark mode', reply: 'added' }
 const state = { turns: [first, second], keep: [2], note: 'keep keyboard shortcuts' }
 const current = (history: WorkingHistory) => history.messages('system', 'latest')
 const call = (): ToolCall => ({ id: 'tool', type: 'function', function: { name: 'read_files', arguments: '{}' } })
+
+test('explicit turn references recall only the original request, without modifying selection or tool pairs', () => {
+  const turns = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, request: 'rule-' + (i + 1) + '!', reply: 'old-reply-' + i }))
+  const events: Parameters<Emit>[0][] = []
+  const history = new WorkingHistory({ turns, keep: [2], note: 'prior' }, e => events.push(e))
+  history.append('inspect', [call()], ['result'])
+  for (const [request, expected] of [['参照第一轮', 1], ['恢复第 3 轮', 3], ['Use Turn 7', 7], ['沿用 #12 的规则', 12],
+    ['按第十二轮', 12]] as const) {
+    const messages = history.messages('system', request)
+    assert.deepEqual(messages.map(m => m.role), ['system', 'user', 'assistant', 'user', 'assistant', 'tool'])
+    assert.ok(messages[3].content.includes('rule-' + expected + '!'))
+    assert.ok(!messages[3].content.includes('old-reply'))
+    assert.equal(messages.at(-1)?.content, 'result')
+  }
+  const saved = history.checkpoint('new', 'ok')
+  assert.deepEqual(saved.keep, [2, 13])
+  assert.equal(saved.note, 'prior')
+  assert.ok(events.some(e => e.type === 'context' && e.action === 'recall'))
+  assert.doesNotMatch(JSON.stringify(events), /rule-|old-reply/)
+})
+
+test('recall is bounded, deduplicated and never follows references in attachments, history or tool results', () => {
+  const turns = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, request: 'old-' + (i + 1) + '! #6', reply: '' }))
+  const events: Parameters<Emit>[0][] = []
+  const history = new WorkingHistory({ turns, keep: [5], note: '#6' }, e => events.push(e))
+  history.append('', [call()], ['tool-only'])
+  const prompt = 'Keep #5, 第一轮, #1, turn 2, #3, #4'
+  const render = () => history.messages('See #6', prompt + '\nAttachment: #6', prompt)
+  const messages = render()
+  const user = messages[3].content
+  assert.equal(user.match(/old-1!/g)?.length, 1)
+  assert.match(user, /old-2!/)
+  assert.match(user, /old-3!/)
+  assert.doesNotMatch(user, /old-[456]!/)
+  assert.match(user, /do not invent/i)
+  const count = events.length
+  assert.deepEqual(render(), messages)
+  assert.equal(events.length, count)
+  const ignored = history.messages('See #6', 'Attachment: #6', '色值 #6abc 或 return 6')[3].content
+  assert.doesNotMatch(ignored, /old-|do not invent/i)
+  const missing = history.messages('system', '#7 and #30')[3].content
+  assert.match(missing, /do not invent/i)
+  assert.doesNotMatch(missing, /tool-only/)
+})
+
+test('bare #1 through #99 are references; CSS hex colors are not, even for an archived ID', () => {
+  const turns = [1, 99, 123].map(id => ({ id, request: 'original-' + id + '!', reply: '' }))
+  const events: Parameters<Emit>[0][] = []
+  const history = new WorkingHistory({ turns, keep: [], note: '' }, e => events.push(e))
+  const colors = history.messages('system', '用 #123、#1234、#333333、#12345678、#fff、#12AB34、#000。')
+  assert.doesNotMatch(colors.at(-1)!.content, /original-|do not invent/i)
+  assert.equal(events.length, 0)
+  for (const prompt of ['沿用 #1，#99，turn #123', '沿用第一轮、第99轮、第 123 轮']) {
+    const text = history.messages('system', prompt).at(-1)!.content
+    for (const turn of turns) assert.ok(text.includes(turn.request))
+  }
+  assert.match(history.messages('system', 'turn #333333').at(-1)!.content, /do not invent/i)
+})
+
+test('count and serialized-size eviction are surfaced and never remove the latest turn or summary', () => {
+  for (const [n, size] of [[64, 10], [4, 4000]]) {
+    const turns = Array.from({length: n}, (_, i) => ({ id: i + 1, request: 'x'.repeat(size), reply: 'z'.repeat(Math.min(size, 800)) }))
+    const events: Parameters<Emit>[0][] = []
+    const history = new WorkingHistory({ turns, keep: [1], note: 'carry forward' }, e => events.push(e))
+    const saved = history.checkpoint('new'.padEnd(size, 'y'), 'r'.repeat(800))
+    assert.ok(events.some(e => e.type === 'context' && e.action === 'prune'))
+    assert.deepEqual(saved.keep, [n + 1])
+    assert.equal(saved.note, 'carry forward')
+    assert.ok(JSON.stringify(saved.turns).length <= 24000)
+    assert.match(new WorkingHistory(saved, noop).messages('sys', '#1').at(-1)!.content, /do not invent/i)
+  }
+})
+
+test('an escaped request cannot consume its own checkpoint; the reply is shortened before the request', () => {
+  for (const length of [3900, 4000]) {
+    const events: Parameters<Emit>[0][] = []
+    const history = new WorkingHistory(state, e => events.push(e))
+    const question = 'X' + '\u0001'.repeat(length - 1)
+    const saved = history.checkpoint(question, 'a'.repeat(800))
+    assert.equal(saved.turns.length, 1)
+    assert.equal(saved.note, state.note)
+    assert.deepEqual(saved.keep, [saved.turns[0].id])
+    assert.ok(JSON.stringify(saved.turns).length <= 24000)
+    const latest = current(new WorkingHistory(saved, noop))[1].content
+    assert.ok(latest.startsWith('X'))
+    if (length === 3900) assert.equal(latest, question)
+    else assert.ok(latest.endsWith('…'))
+    assert.ok(events.some(e => e.type === 'context' && e.action === 'truncate'))
+    assert.doesNotMatch(JSON.stringify(events), /X/)
+  }
+})
+
+test('a valid final ID at the client ceiling cannot invalidate the next checkpoint', () => {
+  const raw = { ...state, turns: [{ ...first, id: 1e9 - 1 }, { ...second, id: 1e9 }], keep: [1e9] }
+  const events: Parameters<Emit>[0][] = []
+  const history = new WorkingHistory(raw, e => events.push(e))
+  const saved = history.checkpoint('latest request', 'latest reply')
+  assert.ok(events.some(e => e.type === 'context' && e.action === 'reindex'))
+  assert.deepEqual(saved.keep, [2, 3])
+  const restored = current(new WorkingHistory(saved, noop))
+  assert.deepEqual(restored.slice(1, -1).map(m => m.content),
+    [second.request, second.reply, 'latest request', 'latest reply'])
+  assert.deepEqual(raw.keep, [1e9])
+})
 
 test('checkpoint keeps the latest 64 turns with stable IDs and prunes references', () => {
   let history = new WorkingHistory(undefined, noop)
@@ -95,7 +199,7 @@ test('multiple pending edits rollback together without dropping fresh tool batch
   assert.ok(restored.some(m => m.content === first.request))
   assert.ok(!restored.some(m => m.content === second.request))
   assert.deepEqual(restored.filter(m => m.role === 'tool').map(m => m.content), ['one', 'two'])
-  assert.throws(() => history.select([3], 'new', true), /original IDs/)
+  assert.throws(() => history.select([3], 'new', 'memory'), /original IDs/)
   assert.throws(() => history.select([], 'x'.repeat(1201)), /note/)
   assert.deepEqual(history.checkpoint('latest', 'ok'), {
     turns: [...state.turns, { id: 3, request: 'latest', reply: 'ok' }], keep: [1, 3], note: 'new',

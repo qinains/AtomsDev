@@ -8,14 +8,15 @@ import {catalog} from '../../server/plugins/catalog.ts'
 import {generate} from '../../server/agent/index.ts'
 import {validAttachments} from '../../server/http/attachments.ts'
 import {cases as smoke} from './cases.mjs'
-import {evaluateCase,prompts,verifyInBrowser} from './runner.mjs'
+import {evaluateCase,prompts} from './runner.mjs'
+import {diagnose,observeContext} from './diagnose.mjs'
 import {summarize,compare} from './score.mjs'
 
 const {values:flags,positionals} = parseArgs({allowPositionals:true,options:{
   live:{type:'boolean'},repeat:{type:'string',default:'1'},out:{type:'string'},
   provider:{type:'string'},repair:{type:'boolean',default:false},
   suite:{type:'string',default:'smoke'},case:{type:'string'},evidence:{type:'boolean'},
-  'max-tasks':{type:'string',default:'15'},
+  'max-tasks':{type:'string',default:'15'},'save-candidates':{type:'boolean'},
 }})
 const file = name => {
   if(!/^[a-zA-Z0-9_-]{1,60}$/.test(name??'')) throw Error('Expected a report name: letters, digits, - or _')
@@ -48,7 +49,7 @@ async function evaluate() {
   const cap=Number(flags['max-tasks'])
   console.log(flags.suite,cases.map(t=>t.id).join(', '),'up to '+limit+' agent tasks')
   if(!flags.live) {
-    console.log('No paid calls. Use npm run eval:ai -- --live --out baseline [--suite product] [--case ID] [--repeat 3] [--provider ID] [--repair] [--evidence]')
+    console.log('No paid calls. Use npm run eval:ai -- --live --out baseline [--suite product] [--case ID] [--repeat 3] [--provider ID] [--repair] [--evidence] [--save-candidates]')
     return
   }
   if(!Number.isSafeInteger(cap) || limit>cap) throw Error('Planned usage exceeds --max-tasks '+cap)
@@ -73,7 +74,7 @@ async function evaluate() {
   console.log('Live evaluation:',provider,connection.model)
   mkdirSync('.local/evals',{recursive:true})
   const evidence='.local/evals/'+flags.out
-  if(flags.evidence) mkdirSync(evidence,{mode:0o700})
+  if(flags.evidence || flags['save-candidates']) mkdirSync(evidence,{mode:0o700})
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH})
   try {
     report.browser=browser.version()
@@ -84,18 +85,32 @@ async function evaluate() {
         const capture=stage=>flags.evidence ? png=>writeFileSync(
           evidence+'/'+task.id+'-'+trial+'-'+stage+'.png',png,{flag:'wx',mode:0o600}) : undefined
         let row
+        const diagnostics={}
+        const context=[]
         try {
           const attachments=await task.attachments?.(browser,capture('reference'))
           if(attachments && !validAttachments(attachments)) throw Error('Invalid evaluation fixtures')
           row=await evaluateCase(task,trial,{
-            run:(input,emit)=>generate({...input,...connection},emit,{tools:plugins.tools}),
-            verify:(files,verify,stage)=>verifyInBrowser(browser,files,verify,{width:task.width,capture:capture(stage)}),
+            run:(input,emit)=>observeContext(context, record=>generate({...input,...connection},event=>{
+              record(event)
+              emit(event)
+            },{tools:plugins.tools})),
+            verify:async(files,verify,stage)=>{
+              if(flags['save-candidates']) writeFileSync(evidence+'/'+task.id+'-'+trial+'-'+stage+'.json',
+                JSON.stringify(files),{flag:'wx',mode:0o600})
+              const trace={}
+              const issue=await diagnose(browser,files,verify,{width:task.width,capture:capture(stage)},trace)
+              if(Object.keys(trace).length) diagnostics[stage]=trace
+              return issue
+            },
             onTurn:turn=>console.log('#'+trial,task.id,'turn',turn),
             repair:flags.repair,attachments,
           })
         } catch {
           row={id:task.id,trial,status:'error',reason:'fixture',turns:0,ms:0,input:null,output:null,repairs:0}
         }
+        if(Object.keys(diagnostics).length) row.diagnostics=diagnostics
+        if(context.length) row.context=context
         if(task.manual && row.turns) row.manualReview=task.manual
         console.log('#'+trial,task.id,row.status,row.reason,row.ms+'ms')
         report.runs.push(row)

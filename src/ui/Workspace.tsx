@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
-  Braces, Check, ChevronDown, Code2, Copy, Eye, Layers3, LoaderCircle, Maximize2,
+  Braces, Check, ChevronDown, Code2, Copy, Eye, History, Layers3, LoaderCircle, Maximize2,
   Minimize2, Monitor, Paperclip, RefreshCw, RotateCcw, Smartphone, Tablet, Terminal, X,
 } from 'lucide-react'
 import type { AgentEvent, AppProps, Files } from '../contract'
@@ -10,16 +10,20 @@ import { Mark } from './Art'
 import { ExpoStage } from './ExpoStage'
 import { GoalReport, goalHeading } from './GoalReport'
 
-function Steps({events, live}: {events: AgentEvent[]; live?:boolean}) {
+const turnBatch=20
+export const pendingPlanHint='请先确认构建或放弃计划，再恢复版本。'
+
+const Steps=memo(function Steps({events, live}: {events: AgentEvent[]; live?:boolean}) {
+  const [expanded,setExpanded]=useState(Boolean(live))
   const rows = events.filter((e,i)=>{
     if (e.type==='usage' || e.type==='delta') return false
     const next = events[i+1]
     return !(e.type==='status' && next?.type==='status' && e.text.split(' · ')[0]===next.text.split(' · ')[0])
   })
   if (!rows.length) return null
-  return <details className="steps" open={live}>
+  return <details className="steps" open={expanded} onToggle={e=>setExpanded(e.currentTarget.open)}>
     <summary><Terminal size={15}/>{live?'构建动态':'构建记录'} · {rows.length}<ChevronDown size={14}/></summary>
-    {rows.map((event,i)=>{
+    {expanded && rows.map((event,i)=>{
       if(event.type==='plan') return <ol key={i}>{event.tasks.map((task,j)=><li key={j}>{task}</li>)}</ol>
       if(event.type==='status') return <div key={i} className="step-label">{event.text}</div>
       if(event.type==='tool' || event.type==='context') {
@@ -32,7 +36,7 @@ function Steps({events, live}: {events: AgentEvent[]; live?:boolean}) {
       return null
     })}
   </details>
-}
+})
 
 function UserMessage({prompt,attachmentNames}:{prompt:string;attachmentNames?:string[]}) {
   return <div className="bubble">{prompt}
@@ -42,17 +46,34 @@ function UserMessage({prompt,attachmentNames}:{prompt:string;attachmentNames?:st
   </div>
 }
 
-function Conversation({app,inspect}: {app:AppProps;inspect:()=>void}) {
+function Conversation({app,inspect,chat}: {app:AppProps;inspect:()=>void;chat:boolean}) {
   const log = useRef<HTMLDivElement>(null)
   const follow = useRef(true)
+  const [limit,setLimit]=useState(turnBatch)
+  const anchor=useRef<number|null>(null)
   const { current, project, run, pausedGoal, restore } = app
+  const versions=project?.versions??[]
+  const start=Math.max(0,versions.length-limit)
+  function showEarlier() {
+    const el=log.current!
+    // Keep the first visible message in place as older turns are prepended.
+    anchor.current=el.scrollHeight-el.scrollTop
+    setLimit(count=>count+turnBatch)
+  }
+  useLayoutEffect(()=>{
+    const el=log.current
+    if (el && anchor.current!==null) {
+      el.scrollTop=el.scrollHeight-anchor.current
+      anchor.current=null
+    }
+  },[limit])
   useEffect(()=>{
     follow.current=true
     if(log.current) log.current.scrollTop=log.current.scrollHeight
   },[current?.id, run?.prompt, pausedGoal])
   useEffect(()=>{
     if(log.current && follow.current) log.current.scrollTop=log.current.scrollHeight
-  },[run?.events.length,run?.text,run?.goal])
+  },[run?.events.length,run?.text,run?.goal,chat])
   return <aside className="chat-pane">
     <div className="transcript" ref={log} onScroll={e=>{
       const el = e.currentTarget
@@ -61,7 +82,10 @@ function Conversation({app,inspect}: {app:AppProps;inspect:()=>void}) {
       {!current && !run && !app.proposal && !pausedGoal && <div className="no-chat"><Mark/>{
         app.mode==='plan'?'描述需求，先拟定一份可修改的计划。'
         :app.mode==='goal'?'描述目标和期望的结果，构建后自动验收。':'说说你想做的应用，从这里开始构建。'}</div>}
-      {project?.versions.map((v,i)=>
+      {start>0 && <button className="text-button earlier-turns" aria-label="加载更早记录" onClick={showEarlier}>
+        <History/>加载更早记录<small>还剩 {start} 条</small>
+      </button>}
+      {versions.slice(start).map((v,i)=>
         <section key={v.id} className="turn">
           <UserMessage prompt={v.prompt} attachmentNames={v.attachmentNames}/>
           <div className="assistant"><Mark/>AtomsDev</div>
@@ -70,9 +94,10 @@ function Conversation({app,inspect}: {app:AppProps;inspect:()=>void}) {
           {v.goal && <GoalReport goal={v.goal}
             confirm={v.id===current?.id && !run && !pausedGoal?index=>app.confirmGoal(v.id,index):undefined}/>}
           <div className="checkpoint">
-            <span>V{i+1}</span><small>{when(v.createdAt)}</small>
+            <span>V{start+i+1}</span><small>{when(v.createdAt)}</small>
             {v.id===current?.id?<span className="current"><Check size={14}/>当前版本</span>:
-              <button className="text-button" disabled={Boolean(run || pausedGoal)} onClick={()=>restore(v.id)}><RotateCcw size={14}/>恢复</button>}
+              <button className="text-button" disabled={Boolean(run || pausedGoal || app.proposal)}
+                title={app.proposal?pendingPlanHint:undefined} onClick={()=>restore(v.id)}><RotateCcw size={14}/>恢复</button>}
           </div>
         </section>)}
       {run && <section className="turn">
@@ -84,7 +109,10 @@ function Conversation({app,inspect}: {app:AppProps;inspect:()=>void}) {
       </section>}
       {pausedGoal && !run && <GoalReport goal={pausedGoal} paused/>}
     </div>
-    <div className="chat-bottom"><Composer app={app} inspect={inspect}/></div>
+    <div className="chat-bottom">
+      {app.proposal && versions.length>1 && <small className="restore-hint">{pendingPlanHint}</small>}
+      <Composer app={app} inspect={inspect}/>
+    </div>
   </aside>
 }
 
@@ -152,7 +180,7 @@ export function Workspace({app,inspect}:{app:AppProps;inspect:()=>void}) {
       <button className={chat?'active':''} onClick={()=>openChat(true)}>对话</button>
       <button className={chat?'':'active'} onClick={()=>openChat(false)}>应用</button>
     </div>
-    <Conversation app={app} inspect={inspect}/>
+    <Conversation app={app} inspect={inspect} chat={chat}/>
     <div className="canvas">
       <div className="toolstrip">
         <div className="switch">

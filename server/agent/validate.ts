@@ -21,10 +21,25 @@ export function checkSize(files: Files, target = inferTarget(files)) {
   if (total > max) throw new Error('Project exceeds ' + max.toLocaleString('en-US') + ' characters')
 }
 
-function syntaxCheck(source: string, filename: string, handler = false) {
+function syntaxCheck(source: string, filename: string, globals?: Map<string, boolean>) {
   // Parsing must not execute project code, even when running under Bun.
   try {
-    const ast = parseScript(source, { ecmaVersion: 'latest', sourceType: 'script', allowReturnOutsideFunction: handler })
+    const ast = parseScript(source, { ecmaVersion: 'latest', sourceType: 'script', allowReturnOutsideFunction: !globals })
+    // Separate classic scripts share the same global lexical environment.
+    // Catch common duplicate declarations without evaluating generated code.
+    if (globals) {
+      const declare = (name: string, lexical: boolean) => {
+        if (globals.has(name) && (lexical || globals.get(name))) throw new Error('Duplicate global: ' + name)
+        globals.set(name, lexical)
+      }
+      for (const node of ast.body) {
+        if (node.type === 'VariableDeclaration') {
+          for (const { id } of node.declarations) if (id.type === 'Identifier') declare(id.name, node.kind !== 'var')
+        } else if (node.type === 'ClassDeclaration' || node.type === 'FunctionDeclaration') {
+          declare(node.id.name, node.type === 'ClassDeclaration')
+        }
+      }
+    }
     return ast.body.some(node => node.type !== 'EmptyStatement' &&
       !(node.type === 'ExpressionStatement' && node.expression.type === 'Literal'))
   } catch (e) {
@@ -46,14 +61,15 @@ export function validate(files: Files, target = inferTarget(files)) {
   const pending = parse(files['index.html']).childNodes.filter(dom.isElementNode)
   let hasBody = false
   let needsHandler = false
-  let hasLogic = files['app.js'] ? syntaxCheck(files['app.js'], 'app.js') : false
+  const globals = new Map<string, boolean>()
+  let hasLogic = files['app.js'] ? syntaxCheck(files['app.js'], 'app.js', globals) : false
   while (pending.length) {
     const element = pending.pop()!
     const name = element.tagName
     const attr = (key: string) => element.attrs.find(a => a.name === key)?.value ?? ''
     const src = attr('src')
     for (const { name: key, value } of element.attrs) {
-      if (/^on[a-z]+$/.test(key) && value && syntaxCheck(value, 'index.html ' + key, true)) hasLogic = true
+      if (/^on[a-z]+$/.test(key) && value && syntaxCheck(value, 'index.html ' + key)) hasLogic = true
     }
     // Declarative controls (popover, dialog, native reset) work without JS.
     const type = attr('type').trim().toLowerCase()
@@ -74,7 +90,7 @@ export function validate(files: Files, target = inferTarget(files)) {
       if (type === 'module') throw new Error('Use classic JS instead of modules')
       if (!src && (!type || /^(text|application)\/(x-)?(javascript|ecmascript)$/.test(type))) {
         const code = element.childNodes.filter(dom.isTextNode).map(n => n.value).join('')
-        if (syntaxCheck(code, 'index.html')) hasLogic = true
+        if (syntaxCheck(code, 'index.html', globals)) hasLogic = true
       }
     } else if (name === 'link' && attr('rel') === 'stylesheet') {
       if (!/^(?:\.?\/)?styles\.css$/.test(attr('href')) || !files['styles.css']) throw new Error('Unsupported stylesheet')

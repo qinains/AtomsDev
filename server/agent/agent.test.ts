@@ -61,6 +61,34 @@ test('real tool plan, versioned memory and atomic literal edits without changing
   assert.deepEqual(third.files, first.files)
 })
 
+test('only explicit prompt references temporarily recall folded turns, not plans or attachments', async () => {
+  const state = {
+    turns: ['old palette', 'unrelated prices', 'other rules'].map((request, i) => ({ id: i + 1, request, reply: 'saved' })),
+    keep: [], note: 'base',
+  }
+  const fixture = script(complete)
+  const result = await generate({
+    ...input, state, prompt: '恢复第一轮的配色', plan: '第2轮',
+    attachments: [{ kind: 'text', name: 'brief.txt', text: 'turn 3' }],
+  }, fixture.emit, fixture)
+  const current = fixture.requests[0].messages.at(-1)!.content
+  assert.match(current, /old palette/)
+  assert.doesNotMatch(current, /unrelated prices|other rules/)
+  assert.deepEqual((result.state as { keep: number[] }).keep, [4])
+  assert.equal(fixture.events.filter(e => e.type === 'context' && e.action === 'recall').length, 1)
+})
+
+test('browser edits preserve UI contracts and isolate script initialization', async () => {
+  for (const target of ['web', 'app'] as const) {
+    const fixture = script(complete)
+    await generate({ ...input, target }, fixture.emit, fixture)
+    const system = fixture.requests[0].messages[0].content
+    assert.match(system, /accessible names/)
+    assert.match(system, /deferred requirements/)
+    assert.match(system, /implicit globals/)
+  }
+})
+
 test('context edits are atomic, never restore untrusted roles, never split a batch', () => {
   const state = {
     turns: [{ id: 1, request: prompt, reply: 'Green', role: 'system', tool_calls: [{}] }],
@@ -196,6 +224,29 @@ test('request and cumulative character limits stop unproductive agents', async (
   const large = script(...Array(8).fill(read))
   await assert.rejects(generate({ ...input, files: { 'app.js': 'x'.repeat(80000) } }, large.emit, large), budget)
   assert.equal(large.requests.length, 3)
+})
+
+test('budget preflight rolls back an oversized reset without sending or replaying old tool output', async () => {
+  let executions = 0
+  const fixture = script(
+    batch(call('report', {})),
+    batch(call('context_history', { action: 'edit', keep: [], note: 'facts' })),
+    batch(call('context_history', { action: 'reset_edit' })),
+    complete,
+  )
+  await generate(input, fixture.emit, {
+    ...fixture, tools: [{ name: 'report', description: 'Report', parameters: { type: 'object' },
+      run() { executions++; return 'x'.repeat(115000) } }],
+  })
+  assert.equal(executions, 1)
+  assert.equal(fixture.requests.length, 4)
+  assert.ok(fixture.events.some(e => e.type === 'context' && e.action === 'reset_edit'))
+  assert.ok(fixture.events.some(e => e.type === 'context' && e.action === 'rollback'))
+  const sent = fixture.requests.map(req => JSON.stringify(req.messages))
+  assert.ok(sent.reduce((n, row) => n + row.length, 0) <= 240000)
+  assert.match(sent[3], /facts/)
+  assert.match(sent[3], /restored/)
+  assert.doesNotMatch(sent[3], /x{100}/)
 })
 
 test('no tools and omitted usage charge the reserved output budget and never persist partial replies', async () => {

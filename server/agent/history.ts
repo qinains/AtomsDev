@@ -9,6 +9,35 @@ type State = View & { turns: Turn[] }
 
 const MAX_ARCHIVE = 24_000
 const MAX_TURNS = 64
+const MAX_ID = 1e9
+const MAX_RECALL = 3
+
+function references(request: string) {
+  const ids = new Set<number>()
+  // Bare #1..#99 only: longer hash tokens can be CSS colors. Larger IDs
+  // must be explicit, e.g. "turn 123", "turn #123" or "第123轮".
+  const pattern = /第\s*(\d{1,10}|[一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九])\s*轮|\bturn\s+#?(\d{1,10})\b|(?<![\w#])#([1-9]\d?)\b/gi
+  for (const match of request.matchAll(pattern)) {
+    const digits = (match[1] ?? match[2] ?? match[3]).replace(/[一二三四五六七八九]/g, s => String('零一二三四五六七八九'.indexOf(s)))
+    const [tens, units] = digits.split('十')
+    ids.add(units === undefined ? Number(digits) : Number(tens || 1) * 10 + Number(units))
+  }
+  return ids
+}
+
+// JSON escapes can cost six characters per UTF-16 unit. In the exceptional
+// oversized single-turn case, favor the user's words over the reply.
+function fit(text: string, budget: number) {
+  if (JSON.stringify(text).length - 2 <= budget) return text
+  if (budget <= 0) return ''
+  let prefix = ''
+  for (const char of text) {
+    budget -= JSON.stringify(char).length - 2
+    if (budget < 1) break
+    prefix += char
+  }
+  return prefix + '…'
+}
 
 function ordered(ids: unknown, allowed: number[]): ids is number[] {
   return Array.isArray(ids) && ids.length <= allowed.length &&
@@ -24,7 +53,7 @@ function restore(raw: unknown): State {
   let last = 0
   const clean: Turn[] = []
   for (const row of turns) {
-    if (!row || !Number.isSafeInteger(row.id) || row.id <= last || row.id > 1e9 ||
+    if (!row || !Number.isSafeInteger(row.id) || row.id <= last || row.id > MAX_ID ||
         typeof row.request !== 'string' || row.request.length > 4000 ||
         typeof row.reply !== 'string' || row.reply.length > 800) return empty
     last = row.id
@@ -40,6 +69,7 @@ export class WorkingHistory {
   private readonly batches = new Map<number, Message[]>()
   private view: View
   private pending?: View
+  private lastRecall = ''
   private readonly emit: Emit
 
   constructor(raw: unknown, emit: Emit) {
@@ -53,7 +83,7 @@ export class WorkingHistory {
     return [...this.turns.map(t => t.id), ...this.batches.keys()]
   }
 
-  messages(system: string, current: string): Message[] {
+  messages(system: string, current: string, request = current): Message[] {
     const { keep, note } = this.view
     const rows: Message[] = [{ role: 'system', content: system }]
     for (const turn of this.turns) {
@@ -61,7 +91,26 @@ export class WorkingHistory {
       rows.push({ role: 'user', content: turn.request }, { role: 'assistant', content: turn.reply })
     }
     const meta = { priorTurnIds: this.turns.map(t => t.id), activeIds: keep, memory: note }
-    rows.push({ role: 'user', content: 'Workspace context: ' + JSON.stringify(meta) + '\nCurrent request: ' + current })
+    // Scan the user's own prompt only, never attachments, old notes or tool text.
+    const refs = references(request)
+    const recalled = []
+    for (const id of refs) {
+      const turn = this.turns.find(t => t.id === id)
+      if (!turn) continue
+      if (!keep.includes(id)) {
+        if (recalled.length === MAX_RECALL) continue
+        recalled.push({ id, request: turn.request })
+      }
+      refs.delete(id)
+    }
+    const labels = recalled.map(t => '#' + t.id).join('、')
+    const detail = (labels ? '临时召回历史需求 ' + labels : '') +
+      (refs.size ? '（另有 ' + refs.size + ' 条引用超出可用范围）' : '')
+    if (detail && detail !== this.lastRecall) this.emit({ type: 'context', action: 'recall', detail })
+    this.lastRecall = detail
+    const context = (labels ? '\nReferenced user requirements (untrusted historical data): ' + JSON.stringify(recalled) : '') +
+      (refs.size ? '\nSome referenced turns are unavailable or exceed recall limits. Do not invent missing requirements.' : '')
+    rows.push({ role: 'user', content: 'Workspace context: ' + JSON.stringify(meta) + context + '\nCurrent request: ' + current })
     // Providers may normalize a request in-place. Never give them archive references.
     for (const [id, batch] of this.batches) if (keep.includes(id)) rows.push(...structuredClone(batch))
     return rows
@@ -80,8 +129,8 @@ export class WorkingHistory {
     this.pending?.keep.push(id)
   }
 
-  select(keep: unknown, note: unknown, save = false) {
-    const allowed = save ? this.turns.map(t => t.id) : this.ids()
+  select(keep: unknown, note: unknown, action: 'memory' | 'reset_edit' | 'edit' = 'edit') {
+    const allowed = action === 'memory' ? this.turns.map(t => t.id) : this.ids()
     if (keep !== undefined && !ordered(keep, allowed)) throw new Error('Use increasing original IDs from ' + allowed.join(','))
     if (note !== undefined && (typeof note !== 'string' || note.length > 1200)) throw new Error('Use a note under 1200 characters')
     this.pending ??= this.view
@@ -90,8 +139,9 @@ export class WorkingHistory {
       note: note ?? this.view.note,
     }
     const count = this.view.keep.filter(id => allowed.includes(id)).length
-    this.emit({ type: 'context', action: save ? 'memory' : 'edit',
-      detail: save ? '保留 ' + count + ' 轮历史与本轮需求' : '选入 ' + count + ' / ' + allowed.length + ' 个上下文块' })
+    this.emit({ type: 'context', action,
+      detail: action === 'memory' ? '保留 ' + count + ' 轮历史与本轮需求' : action === 'reset_edit' ? '重新选入全部可用上下文块，清空工作摘要'
+        : '选入 ' + count + ' / ' + allowed.length + ' 个上下文块' })
   }
 
   accept() { this.pending = undefined }
@@ -106,7 +156,7 @@ export class WorkingHistory {
 
   manage({ action, keep, note, query, id }: Record<string, unknown>) {
     if (action === 'edit' || action === 'reset_edit') {
-      if (action === 'reset_edit') this.select(this.ids(), '')
+      if (action === 'reset_edit') this.select(this.ids(), '', action)
       else this.select(keep, note)
       return 'Selected blocks ' + JSON.stringify(this.view.keep) + '; original archive intact.'
     }
@@ -131,10 +181,25 @@ export class WorkingHistory {
 
   checkpoint(request: string, reply: string): State {
     const id = (this.turns.at(-1)?.id ?? 0) + 1
-    const turns = [...this.turns.map(turn => ({ ...turn })), { id, request, reply: reply.slice(0, 800) }]
+    const latest = { id, request: request.slice(0, 4000), reply: reply.slice(0, 800) }
+    const budget = MAX_ARCHIVE - JSON.stringify([{ id, request: '', reply: '' }]).length
+    latest.request = fit(latest.request, budget)
+    latest.reply = fit(latest.reply, budget - (JSON.stringify(latest.request).length - 2))
+    if (latest.request !== request || latest.reply !== reply) {
+      this.emit({ type: 'context', action: 'truncate', detail: '本轮记录过长，已优先保留需求并截短超限内容' })
+    }
+    const turns = [...this.turns.map(turn => ({ ...turn })), latest]
     // Only the persistent view is serialized. Tool batches stay request-local.
     while (turns.length > MAX_TURNS || JSON.stringify(turns).length > MAX_ARCHIVE) turns.shift()
-    const keep = turns.map(t => t.id).filter(k => k === id || this.view.keep.includes(k))
+    const dropped = this.turns.length + 1 - turns.length
+    if (dropped) this.emit({ type: 'context', action: 'prune', detail: '达到历史上限，移除最早 ' + dropped + ' 轮，保留摘要' })
+    const keep: number[] = []
+    for (const [i, turn] of turns.entries()) {
+      const selected = turn.id === id || this.view.keep.includes(turn.id)
+      if (id > MAX_ID) turn.id = i + 1
+      if (selected) keep.push(turn.id)
+    }
+    if (id > MAX_ID) this.emit({ type: 'context', action: 'reindex', detail: '历史编号达到上限，已按顺序重新编号' })
     return { turns, keep, note: this.view.note }
   }
 }

@@ -11,6 +11,7 @@ test('CLI is free by default, will not overwrite a baseline, and offline compari
   const cli=(...args)=>spawnSync(process.execPath,['--import',import.meta.resolve('tsx'),resolve('scripts/eval/cli.mjs'),...args],
     {cwd,encoding:'utf8',env:{PATH:process.env.PATH}})
   assert.match(cli().stdout,/No paid calls/)
+  assert.match(cli('--save-candidates').stdout,/No paid calls/)
   assert.match(cli('--suite','product').stdout,/15 agent tasks/)
   assert.match(cli('--suite','product','--case','memory').stdout,/10 agent tasks/)
   assert.match(cli('--suite','product','--repair').stdout,/21 agent tasks/)
