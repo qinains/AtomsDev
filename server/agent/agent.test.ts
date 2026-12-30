@@ -228,6 +228,20 @@ test('static sites and native controls work without JS; inline and delegated con
   assert.throws(() => validate({ 'index.html': '<button>Start</button>', 'app.js': '"use strict"; // TODO' }), /Buttons/)
 })
 
+test('small revisions receive source once, separately from instructions, and never persist the injected source', async () => {
+  const project = { 'index.html': '<p data-name="initial-secret">old</p>' }
+  const fixture = script(batch(call('context_history', {action:'list'})), complete)
+  const result = await generate({...input,files:project},fixture.emit,fixture)
+  const messages = fixture.requests[0].messages
+  assert.match(messages.findLast(m=>m.role==='user')!.content,/initial-secret/)
+  assert.doesNotMatch(messages[0].content,/initial-secret/)
+  assert.doesNotMatch(JSON.stringify([fixture.requests[1].messages,result.state,fixture.events]),/initial-secret/)
+  assert.equal(fixture.events.filter(e=>e.type==='context' && e.action==='prefill').length,1)
+  const large = script(complete)
+  await generate({...input,files:{'index.html':'initial-secret'+'x'.repeat(12000)}},large.emit,large)
+  assert.doesNotMatch(JSON.stringify(large.requests[0].messages),/initial-secret/)
+})
+
 test('request and cumulative character limits stop unproductive agents', async () => {
   const search = batch(call('context_history', { action: 'list' }))
   const loop = script(...Array(8).fill(search))

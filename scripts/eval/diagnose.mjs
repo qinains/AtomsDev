@@ -2,7 +2,7 @@ import { verifyInBrowser } from './runner.mjs'
 
 const contextActions = new Set([
   'list', 'search', 'read', 'edit', 'reset_edit', 'memory', 'rejected', 'rollback',
-  'recall', 'prune', 'truncate', 'reindex', 'compact',
+  'recall', 'prune', 'truncate', 'reindex', 'compact', 'prefill',
 ])
 
 export async function observeContext(turns, run) {
