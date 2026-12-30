@@ -57,10 +57,21 @@ test('composer plugins append goals, templates and theme constraints without rep
   assert.match(template,/任务看板/)
   await more.click()
   await dialog.getByText('主题',{exact:true}).click()
-  await dialog.getByText('极简',{exact:true}).click()
+  // Select all immediately after applying the theme, before the next paint.
+  // A deferred caret reset must not erase the user's new selection.
+  const selection=await dialog.getByText('极简',{exact:true}).evaluate(async option=>{
+    option.click()
+    await Promise.resolve()
+    const input=document.querySelector('#idea')
+    input.focus()
+    input.select()
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+    return [input.selectionStart,input.selectionEnd]
+  })
   const styled=await prompt.inputValue()
   assert.ok(styled.startsWith(template))
   assert.match(styled,/极简/)
+  assert.deepEqual(selection,[0,styled.length])
   assert.equal(calls.length,0)
   await prompt.fill('字'.repeat(3999))
   await more.click()

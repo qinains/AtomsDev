@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { AppProps } from '../contract'
 import { composerPlugins, goalLimit, modeIds, modeOptions, targetOptions, webTargets, type ComposerPlugin } from './composerPlugins'
@@ -70,14 +71,16 @@ function Plugins({app,close,chooseFile}:Options) {
       warn('合并后超过 4,000 字符，请先精简需求。')
       return
     }
-    app.setDraft(value)
-    if(plugin?.kind==='goal') app.setMode('goal')
-    close()
-    requestAnimationFrame(()=>{
-      const input=document.querySelector<HTMLTextAreaElement>('#idea')
-      input?.focus()
-      input?.setSelectionRange(value.length,value.length)
+    // Close the modal and commit the textarea before moving the caret.
+    // A next-frame callback can overwrite a subsequent selection.
+    flushSync(()=>{
+      app.setDraft(value)
+      if(plugin?.kind==='goal') app.setMode('goal')
+      close()
     })
+    const input=document.querySelector<HTMLTextAreaElement>('#idea')
+    input?.focus()
+    input?.setSelectionRange(value.length,value.length)
   }
   return <div ref={panel}>
     {!plugin ? composerPlugins.map((group,i)=><div className="menu-group" key={i}>
