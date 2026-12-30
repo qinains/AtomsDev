@@ -30,6 +30,17 @@ test('explicit turn references recall only the original request, without modifyi
   assert.doesNotMatch(JSON.stringify(events), /rule-|old-reply/)
 })
 
+test('implicit references expose the gap and retrieval options without disclosing folded text', () => {
+  const history = new WorkingHistory(state, noop)
+  const projection = () => history.messages('system', '沿用之前的风格').at(-1)!.content
+  assert.match(projection(), /"foldedIds":\[1\]/)
+  assert.match(projection(), /context_history/)
+  assert.doesNotMatch(projection(), /green header/)
+  assert.doesNotMatch(history.messages('plan', 'prompt', 'prompt', false).at(-1)!.content, /context_history|foldedIds/)
+  history.manage({ action: 'edit', keep: [1,2] })
+  assert.doesNotMatch(projection(), /foldedIds/)
+})
+
 test('recall is bounded, deduplicated and never follows references in attachments, history or tool results', () => {
   const turns = Array.from({ length: 6 }, (_, i) => ({ id: i + 1, request: 'old-' + (i + 1) + '! #6', reply: '' }))
   const events: Parameters<Emit>[0][] = []

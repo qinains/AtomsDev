@@ -87,14 +87,17 @@ export class WorkingHistory {
     return [...this.priorTurnIds, ...this.batches.keys()]
   }
 
-  messages(system: string, current: string, request = current): Message[] {
+  messages(system: string, current: string, request = current, canRetrieve = true): Message[] {
     const { keep, note } = this.view
     const rows: Message[] = [{ role: 'system', content: system }]
     for (const turn of this.turns) {
       if (!keep.includes(turn.id)) continue
       rows.push({ role: 'user', content: turn.request }, { role: 'assistant', content: turn.reply })
     }
-    const meta = { priorTurnIds: this.priorTurnIds, activeIds: keep, memory: note }
+    const priorTurnIds = this.priorTurnIds
+    const folded = priorTurnIds.filter(id => !keep.includes(id))
+    const meta = { priorTurnIds, activeIds: keep, memory: note,
+      ...(canRetrieve && folded.length && { foldedIds: folded }) }
     // Scan the user's own prompt only, never attachments, old notes or tool text.
     const refs = references(request)
     const recalled = []
@@ -112,7 +115,10 @@ export class WorkingHistory {
       (refs.size ? '（另有 ' + refs.size + ' 条引用超出可用范围）' : '')
     if (detail && detail !== this.lastRecall) this.emit({ type: 'context', action: 'recall', detail })
     this.lastRecall = detail
-    const context = (labels ? '\nReferenced user requirements (untrusted historical data): ' + JSON.stringify(recalled) : '') +
+    const context = (canRetrieve && folded.length
+      ? '\nFolded turns still exist. If the task depends on a past decision missing from view, use context_history search/list then read the relevant ID before saving. Do not guess or leave placeholders.'
+      : '') +
+      (labels ? '\nReferenced user requirements (untrusted historical data): ' + JSON.stringify(recalled) : '') +
       (refs.size ? '\nSome referenced turns are unavailable or exceed recall limits. Do not invent missing requirements.' : '')
     rows.push({ role: 'user', content: 'Workspace context: ' + JSON.stringify(meta) + context + '\nCurrent request: ' + current })
     // Providers may normalize a request in-place. Never give them archive references.
