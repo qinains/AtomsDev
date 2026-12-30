@@ -151,9 +151,28 @@ dialog::backdrop { background:#25201944; backdrop-filter:blur(4px) }
 .version-item small { margin-left:12px }
 .version-item p { margin:3px 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13px }
 .current { color:#328459; display:flex; align-items:center; gap:4px; font-size:12px; font-weight:600; white-space:nowrap }
-.context-report dl { display:grid; grid-template-columns:1fr 1fr; gap:10px; background:var(--paper); border-radius:13px; padding:14px }
-.context-report dt { font-size:12px; color:var(--muted) }
-.context-report dd { font-weight:700; font-size:17px }
+.context-report > dl { display:grid; grid-template-columns:1fr 1fr; gap:10px; background:var(--paper); border-radius:13px; padding:14px }
+.context-report > dl dt { font-size:12px; color:var(--muted) }
+.context-report > dl dd { font-weight:700; font-size:17px }
+.extensions { margin-top:19px; border:1px solid var(--line); border-radius:13px; padding:0 13px; overflow-wrap:anywhere; scroll-margin-bottom:16px }
+.extensions summary { display:flex; gap:8px; align-items:center; font-weight:650; cursor:pointer; padding:12px 0 }
+.extensions summary::-webkit-details-marker { display:none }
+.extensions summary svg:first-child { color:var(--orange) }
+.extensions summary small { margin-left:auto; font-weight:500 }
+.extensions[open] summary svg:last-child { transform:rotate(180deg) }
+.extensions dl { display:grid; gap:4px; background:var(--paper); padding:9px 10px; border-radius:8px; font-size:12px }
+.extensions dl div { display:flex; align-items:baseline; justify-content:space-between; gap:12px }
+.extensions dt { color:var(--muted); flex-shrink:0 }
+.extensions dd { text-align:right; font-weight:600 }
+.extensions code { font:600 12px/1.5 ui-monospace,Menlo,monospace }
+.extensions code + code { margin-left:8px }
+.extensions ul { list-style:none; margin:4px 0 0; padding:0 }
+.extensions li { display:grid; grid-template-columns:1fr auto; align-items:center; gap:3px 8px; padding:10px 0; border-bottom:1px solid var(--line) }
+.extensions li span { grid-column:1/-1; color:#655f57; font-size:12px }
+.extensions li small { font-size:11px; color:#635f57; background:var(--soft); border-radius:5px; padding:1px 6px }
+.extensions .plugin { color:#b53d0c; background:#fff0e8 }
+.extensions a { display:inline-flex; align-items:center; gap:4px; font-weight:600; color:var(--ink); text-decoration:none; padding:10px 0; font-size:13px }
+.extensions a:hover { color:var(--orange) }
 .memory-note { border:1px solid var(--line); padding:14px; border-radius:13px }
 .memory-note p { margin:0 0 10px; white-space:pre-wrap; font-size:13px; color:#494640 }
 .turn-segments { display:flex; gap:3px; margin-bottom:9px }
@@ -356,4 +375,42 @@ dialog::backdrop { background:#25201944; backdrop-filter:blur(4px) }
 }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation:none !important; transition:none !important }
+}
+
+.studio .nav-actions .share-trigger { margin-left:0 }
+.share-panel p { font-size:13px }
+.share-summary { display:flex; align-items:center; gap:9px }
+.share-summary svg { color:var(--orange) }
+.share-project { display:grid; gap:4px; background:var(--soft); border-radius:11px; padding:13px; overflow-wrap:anywhere; margin-top:17px }
+.create-link { width:100%; margin-top:14px; height:42px }
+.create-link svg { width:17px; height:17px }
+.published { border-top:1px solid var(--line); padding-top:14px; margin-top:17px }
+.share-heading,.share-address,.share-heading small,.share-heading a { display:flex; align-items:center; gap:8px }
+.share-heading small,.share-heading a { gap:4px }
+.share-heading a { color:var(--ink); margin-left:auto; font-size:13px; text-decoration:none }
+.share-heading a:hover { color:var(--orange) }
+.share-address { margin:10px 0 7px }
+.share-address input { min-width:0; flex:1; height:38px; padding:0 10px; font-size:13px; color:#5f5b54; background:var(--paper) }
+.share-address button { font-size:13px; padding:0 12px }
+.share-success { display:block; margin-top:12px; color:#237644 }
+.revoke,.revoke-row .text-button { font-size:12px; padding:5px 0; color:var(--muted) }
+.revoke:hover:enabled,.revoke-row .revoke { color:#bf3718 }
+.revoke-row { font-size:12px; display:flex; flex-wrap:wrap; gap:10px; align-items:center }
+.revoke-row span { margin-right:auto }
+.shared-app { height:100dvh; display:flex; flex-direction:column; background:#fff }
+.shared-app .top { gap:16px; height:58px; padding:0 20px; flex-shrink:0; border-bottom:1px solid var(--line) }
+.shared-app .wordmark { font-size:18px; letter-spacing:-.7px }
+.shared-app .atom-mark { width:28px; height:28px }
+.shared-app h1 { font-size:14px; font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-right:auto }
+.shared-app .top small { white-space:nowrap }
+.shared-app .top .primary { height:34px; padding:0 13px; font-size:13px }
+.shared-app .problem { margin:6px 12px }
+.shared-app main { flex:1; min-height:0 }
+.shared-empty { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:22px; gap:14px; text-align:center; color:var(--muted) }
+.shared-empty h1 { margin:0; color:var(--ink); font-size:20px }
+@media (max-width:760px) {
+  .studio .nav-actions .share-trigger { margin-left:5px }
+  .shared-app .top { height:52px; gap:10px; padding:0 12px }
+  .shared-app .wordmark span,.shared-app .divider,.shared-app .top small { display:none }
+  .shared-app .top .primary { padding:0 11px }
 }

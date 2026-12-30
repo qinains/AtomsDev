@@ -1,10 +1,14 @@
 import type { AgentInput, AgentResult } from '../../shared.js'
+import { AgentError, type FailureCode } from './errors.js'
 import { WorkingHistory } from './history.js'
 import { chatProvider, HistoryRejected, type Emit, type Provider } from './provider.js'
 import { coreTools, type ToolPlugin, type Workspace } from './tools.js'
 import { checkSize } from './validate.js'
+export { AgentError } from './errors.js'
 
 const instructions = `You are a product designer and engineer. Build the requested interactive browser app, not an explanation, a code sample or an image. Use the user's language for UI, milestones and reply. Default to Chinese when unclear.
+
+SCOPE: Deliver one focused, finished experience. Implement requested interactions BEFORE any embellishment. For a simple request target 1200-2500 tokens of compact code; for complex requests aim below 5000. Do not invent extra features (settings panels, statistics, onboarding, profile menus, secondary pages). For example, a simple timer needs a legible countdown, start/pause/reset and working timing logic; skip extra dashboards. Reuse classes and short functions; avoid repetitive CSS, generated datasets, long SVG paths, base64 assets and comments.
 
 Use tools, not prose. For an empty project call save_project immediately: plan first, then keep, note, changes and reply. For revisions inspect the relevant code first. Prefer literal search when available for targeted changes, then use an exact find replacement. Preserve unrelated functionality, existing user data and visual identity. Make one save_project call containing all changes. The host checks syntax; if it reports an error, repair the draft and save again. Never claim to have tested runtime behavior.
 
@@ -12,7 +16,7 @@ You control your working context. priorTurnIds are original request/reply pairs.
 
 Only index.html is required. Prefer separate styles.css and app.js for edits: both are bundled automatically, so omit link and script references. Use classic browser JS, no modules. No network, external libraries, fonts, external URLs, navigation, iframes, eval, backend or workers. Use inline SVG for imagery, icons and charts. Use event listeners; prevent form submissions. Persist changes with localStorage (small JSON only, 128k characters). Avoid template syntax errors and literal closing script tags in inline script strings.
 
-Deliver a finished, visually distinctive product: intentional type scale, spacing and palette, responsive mobile and desktop layout, meaningful sample data, empty states and legible contrast. All controls must work. Start directly in the requested experience, no generic welcome or instructions screen, no placeholders. Prioritize a compact polished solution under 4500 output tokens; simplify scope before omitting interaction logic.`
+Use a distinctive type scale, spacing and palette, responsive layout and legible contrast. All visible controls must work; include their JavaScript in the same save_project call. Start directly in the requested experience without placeholders.`
 
 export interface AgentPlugins {
   provider?: Provider
@@ -44,10 +48,11 @@ export async function generate(input: AgentInput, notify: Emit, plugins: AgentPl
   const manifest = Object.entries(input.files).map(([name, text]) => name + ' (' + text.length + ')')
   emit({ type: 'status', text: manifest.length ? '正在分析当前版本与修改需求' : '正在规划页面与交互' })
   const system = instructions + '\nInitial project: ' + (manifest.join(', ') || 'empty')
-  let remaining = 12000
+  let remaining = 25000
   let sent = 0
   let repairs = 0
   let retry = ''
+  let failure: FailureCode = 'budget'
   for (let step = 0; step < 7 && remaining >= 400; step++) {
     signal.throwIfAborted()
     const messages = history.messages(system, prompt)
@@ -55,34 +60,46 @@ export async function generate(input: AgentInput, notify: Emit, plugins: AgentPl
     retry = ''
     sent += JSON.stringify(messages).length
     if (sent > 240000) break
-    const maxTokens = Math.min(7800, remaining)
+    const maxTokens = Math.min(15000, remaining)
     let response
     try {
       response = await provider.complete({ messages, tools, maxTokens, emit, signal })
       history.accept()
     } catch (e) {
-      if (!(e instanceof HistoryRejected) || !history.rollback()) throw e
+      signal.throwIfAborted()
+      if (!(e instanceof HistoryRejected) || !history.rollback()) {
+        throw e instanceof AgentError ? e : new AgentError('stream')
+      }
       retry = 'Host: the previous working context was rejected; restored the earlier selection. Continue.'
       continue
     }
     signal.throwIfAborted()
     const { text, calls, truncated } = response
     remaining -= response.tokens ?? maxTokens
-    if (truncated || !calls.length) {
-      retry = 'Host: no complete tool call received. Use save_project now. Fit all files within 3000 tokens.'
-      emit({ type: 'status', text: '正在重新组织应用代码' })
+    let args: Record<string, unknown>[]
+    try {
+      if (truncated || !calls.length) throw new AgentError(truncated ? 'truncated' : 'no_tool')
+      // Discard the entire batch before executing any tool if one payload is
+      // malformed. Do not append the partial source or JSON parser diagnostic.
+      args = calls.map(call => {
+        const values = JSON.parse(call.function.arguments)
+        if (!values || typeof values !== 'object' || Array.isArray(values)) throw new AgentError('malformed')
+        return values
+      })
+    } catch (e) {
+      failure = e instanceof AgentError ? e.code : 'malformed'
+      retry = 'Host: the previous call was incomplete. Restart using save_project with a compact implementation. Strictly limit code to the essential working interaction in under 2000 tokens. Omit optional features and decoration. Use valid JSON and close all strings.'
+      emit({ type: 'status', text: truncated ? '内容较长，正在精简代码并保留核心交互' : '正在重新组织应用代码' })
       continue
     }
     const results: string[] = []
-    for (const call of calls) {
+    for (const [i, call] of calls.entries()) {
       signal.throwIfAborted()
-      const { name, arguments: args } = call.function
+      const { name } = call.function
       const tool = registry.get(name)
       try {
         if (!tool) throw new Error('Unknown tool')
-        const values = JSON.parse(args)
-        if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('Expected object arguments')
-        const result = await tool.run(values, workspace)
+        const result = await tool.run(args[i]!, workspace)
         signal.throwIfAborted()
         if (workspace.reply) {
           return { files: workspace.files, reply: workspace.reply, state: history.checkpoint(prompt, workspace.reply) }
@@ -90,11 +107,14 @@ export async function generate(input: AgentInput, notify: Emit, plugins: AgentPl
         results.push(result)
       } catch (e) {
         signal.throwIfAborted()
-        if (name === 'save_project' && ++repairs > 2) throw new Error('应用未通过检查，请精简需求后重试')
+        if (name === 'save_project') {
+          failure = 'validation'
+          if (++repairs > 2) throw new AgentError('validation')
+        }
         results.push('Tool error: ' + (e instanceof Error ? e.message.slice(0, 900) : 'Invalid operation'))
       }
     }
     history.append(text, calls, results)
   }
-  throw new Error('本轮已到生成上限，请精简需求后重试')
+  throw new AgentError(failure)
 }

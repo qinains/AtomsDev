@@ -11,6 +11,8 @@
     "start": "tsx server/index.ts",
     "build": "tsc --noEmit && vite build",
     "test": "tsx --test 'server/**/*.test.ts' 'src/**/*.test.ts'",
+    "test:e2e": "tsx scripts/e2e.ts",
+    "verify": "npm test && npm run build && npm run test:e2e",
     "bundle": "npm run build && bun build server/index.ts --target=bun --outfile=.local/server.mjs",
     "browser": "node scripts/browser.mjs",
     "smoke": "node scripts/smoke.mjs"

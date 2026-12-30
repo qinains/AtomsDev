@@ -57,7 +57,9 @@ export function Preview({ files, projectId, thumbnail, onError, title, className
         key={session.token}
         ref={frame}
         title={title ?? '应用预览'}
-        sandbox={thumbnail ? '' : 'allow-scripts'}
+        // Chromium needs allow-forms even for local submit handlers. The document
+        // CSP disallows all form destinations, including direct form.submit().
+        sandbox={thumbnail ? '' : 'allow-scripts allow-forms'}
         referrerPolicy="no-referrer"
         srcDoc={session.doc}
         inert={thumbnail}

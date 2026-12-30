@@ -42,7 +42,8 @@ test('active preview is opaque; thumbnail sandbox has no script capability or st
     files, projectId: 'preview', thumbnail,
   }))
   const preview = render(false)
-  assert.match(preview, /sandbox="allow-scripts"/)
+  assert.match(preview, /sandbox="allow-scripts allow-forms"/)
+  assert.match(renderDocument(files), /form-action 'none'/)
   assert.doesNotMatch(preview, /allow-same-origin/)
   assert.match(preview, /postMessage/)
   const thumbnail = render(true)

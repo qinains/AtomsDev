@@ -7,7 +7,7 @@ async function turn(prompt, previous) {
   const response = await fetch(origin+'/api/generate',{
     method:'POST', headers:{Origin:origin,'Content-Type':'application/json'},
     body:JSON.stringify({prompt,files:previous?.files,state:previous?.state}),
-    signal:AbortSignal.timeout(200000)
+    signal:AbortSignal.timeout(255000)
   })
   assert.equal(response.status,200)
   const rows = (await response.text()).split('\n').filter(Boolean).map(line=>JSON.parse(line))

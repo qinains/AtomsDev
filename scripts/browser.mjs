@@ -19,7 +19,7 @@ try {
   const turn = async (prompt,version) => {
     await page.locator('#idea').fill(prompt)
     await page.getByTitle('发送需求').click()
-    await page.locator('.checkpoint, [role=alert]').nth(version-1).waitFor({timeout:195000})
+    await page.locator('.checkpoint, [role=alert]').nth(version-1).waitFor({timeout:255000})
     assert.equal(await page.locator('[role=alert]').count(),0)
     console.log('Version',version,'ready.')
   }

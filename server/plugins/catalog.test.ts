@@ -1,0 +1,37 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {catalog} from './catalog.js'
+import {WorkingHistory} from '../agent/history.js'
+import type {ToolPlugin} from '../agent/tools.js'
+
+test('active catalog matches the registry: opt out by name, never disable core by accident',()=>{
+  const selected=catalog('search_files')
+  assert.deepEqual(selected.tools.map(t=>t.name),['search_files'])
+  assert.deepEqual(selected.manifest.filter(t=>t.plugin).map(t=>t.name),['search_files'])
+  assert.deepEqual(catalog('').manifest.map(t=>t.name),['context_history','read_files','save_project'])
+  assert.throws(()=>catalog('unknown'))
+  assert.throws(()=>catalog('read_files'))
+})
+
+test('third-party tool registers once and implementation details never enter manifest',()=>{
+  const plugin: ToolPlugin={name:'count_files',description:'file count',parameters:{type:'object'},
+    run:(_,{files})=>String(Object.keys(files).length)}
+  const extended=catalog(undefined,[{label:'项目文件数',tool:plugin}])
+  assert.deepEqual(extended.manifest.at(-1),{name:plugin.name,label:'项目文件数',plugin:true})
+  assert.equal(extended.tools.at(-1),plugin)
+  for(const name of ['read_files','search_files','not a name']) {
+    assert.throws(()=>catalog(undefined,[{label:'bad',tool:{...plugin,name}}]))
+  }
+})
+
+test('structure plugin gives bounded markup only; no script body or input values',async()=>{
+  const plugin=catalog().tools.find(t=>t.name==='inspect_structure')!
+  const files={'index.html':'<h1 id="page">Welcome</h1><input value="private"><button onclick="private()">Go</button><script>private()</script>'+'<button>Next</button>'.repeat(200)}
+  const result=await plugin.run({},{files,emit:()=>{},signal:new AbortController().signal,history:new WorkingHistory(undefined,()=>{})})
+  assert.match(result,/page/)
+  assert.match(result,/Welcome/)
+  assert.match(result,/Go/)
+  assert.doesNotMatch(result,/private/)
+  assert.equal(JSON.parse(result).truncated,true)
+  assert.ok(result.length<=6000)
+})

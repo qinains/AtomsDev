@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { checkSize, validate } from './validate.js'
+
+const check = (html: string) => validate({ 'index.html': html })
+
+test('only supported files with text sources fit the aggregate character limit', () => {
+  const files = { 'index.html': 'x'.repeat(99999), 'app.js': '1' }
+  checkSize(files)
+  assert.throws(() => checkSize({ ...files, 'styles.css': 'a' }), /exceeds/)
+  assert.throws(() => checkSize({ 'missing.txt': 'x' }), /Unsupported file/)
+  assert.throws(() => checkSize(JSON.parse('{"index.html":42}')), /Unsupported file/)
+  assert.throws(() => validate({ 'app.js': 'function f() {}' }), /Missing/)
+  assert.throws(() => check('   '), /Missing/)
+  assert.throws(() => check('<style>body{color:red}</style>'), /visible/)
+})
+
+test('bundled local resources, inline SVG and inert JSON payloads are supported', () => {
+  validate({
+    'index.html': '<link rel="stylesheet" href="./styles.css"><button>Go</button><script src="/app.js"></script>',
+    'app.js': 'document.onclick=()=>{}', 'styles.css': 'body { color: red }',
+  })
+  check('<svg><image href="#image"/></svg><img src="data:image/gif;base64,QQ=="><audio src="blob:sample"></audio>')
+  check('<div>Ready</div><script type="application/json">{ "field": 1 }</script>')
+  check('<script>document.body.innerText="dynamic"</script>')
+})
+
+test('scripts, styles, media and embedded documents requiring unavailable dependencies are rejected', () => {
+  for (const resource of [
+    '<script src="./missing.js"></script>', '<script src="app.js"></script>',
+    '<script type="module">export const a=1</script>', '<link rel="stylesheet" href="external.css">',
+    '<video src="movie.mp4"></video>', '<audio><source src="audio.mp3"></audio>',
+    '<svg><image href="photo.png"/></svg>', '<iframe></iframe>', '<embed>', '<object></object>',
+  ]) assert.throws(() => check('<main>Page</main>' + resource), /Unsupported|external|Embedded|classic/)
+  assert.throws(() => check('<frameset></frameset>'), /Embedded/)
+})
+
+test('non-executable MIME strings and invalid inline handlers cannot satisfy button checks', () => {
+  assert.throws(() => check('<button onclick="doSomething(">Run</button>'), /onclick/)
+  assert.throws(() => check('<button onclick="// TODO">Run</button>'), /Buttons/)
+  assert.throws(() => check('<button>Run</button><script type="text/not-javascript">start()</script>'), /Buttons/)
+  check('<form onsubmit="return false"><button>Submit</button></form>')
+  check('<button>Run</button><script type="TEXT/JAVASCRIPT">document.onclick = function(){}</script>')
+})
+
+test('invalid scripts and detached JS report source file names without running code', () => {
+  assert.throws(() => check('<div>Page</div><script>let broken =</script>'), /index.html:/)
+  assert.throws(() => validate({ 'index.html': '<div>Page</div>', 'app.js': 'return true' }), /app.js:/)
+  check('<div>Page</div><script>throw new Error("never execute")</script>')
+})

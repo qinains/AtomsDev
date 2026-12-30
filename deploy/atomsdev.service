@@ -4,7 +4,11 @@ After=network-online.target
 
 [Service]
 Type=simple
-DynamicUser=yes
+User=atomsstudio
+Group=atomsstudio
+StateDirectory=atomsdev
+StateDirectoryMode=0700
+Environment=SHARE_DIR=/var/lib/atomsdev
 WorkingDirectory=/opt/atomsdev/current
 EnvironmentFile=/etc/atomsdev.env
 ExecStart=/opt/atomsdev/bin/bun /opt/atomsdev/current/server.mjs

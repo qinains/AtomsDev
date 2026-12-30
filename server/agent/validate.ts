@@ -13,10 +13,12 @@ export function checkSize(files: Files) {
   if (total > 100_000) throw new Error('Project exceeds 100,000 characters')
 }
 
-function syntaxCheck(source: string, filename: string) {
+function syntaxCheck(source: string, filename: string, handler = false) {
   // Parsing must not execute project code, even when running under Bun.
   try {
-    parseScript(source, { ecmaVersion: 'latest', sourceType: 'script' })
+    const ast = parseScript(source, { ecmaVersion: 'latest', sourceType: 'script', allowReturnOutsideFunction: handler })
+    return ast.body.some(node => node.type !== 'EmptyStatement' &&
+      !(node.type === 'ExpressionStatement' && node.expression.type === 'Literal'))
   } catch (e) {
     const error = e as Error & { pos?: number }
     const at = error.pos ?? 0
@@ -29,20 +31,36 @@ export function validate(files: Files) {
   if (!files['index.html']?.trim()) throw new Error('Missing index.html')
   const pending = parse(files['index.html']).childNodes.filter(dom.isElementNode)
   let hasBody = false
+  let needsHandler = false
+  let hasLogic = files['app.js'] ? syntaxCheck(files['app.js'], 'app.js') : false
   while (pending.length) {
     const element = pending.pop()!
     const name = element.tagName
     const attr = (key: string) => element.attrs.find(a => a.name === key)?.value ?? ''
     const src = attr('src')
+    for (const { name: key, value } of element.attrs) {
+      if (/^on[a-z]+$/.test(key) && value && syntaxCheck(value, 'index.html ' + key, true)) hasLogic = true
+    }
+    // Declarative controls (popover, dialog, native reset) work without JS.
+    const type = attr('type').trim().toLowerCase()
+    if ((name === 'button' || (name === 'input' && ['button', 'submit'].includes(type))) &&
+        !element.attrs.some(a => ['disabled', 'popovertarget', 'commandfor'].includes(a.name)) &&
+        type !== 'reset' && attr('formmethod') !== 'dialog') {
+      let parent = element.parentNode
+      while (parent && dom.isElementNode(parent) && parent.tagName !== 'form') parent = parent.parentNode
+      const closesDialog = parent && dom.isElementNode(parent) &&
+        parent.attrs.some(a => a.name === 'method' && a.value.toLowerCase() === 'dialog')
+      if (!closesDialog) needsHandler = true
+    }
     if (name === 'body') hasBody = element.childNodes.some(n =>
       (dom.isElementNode(n) && !['script', 'style'].includes(n.tagName)) || (dom.isTextNode(n) && n.value.trim()))
     if (['iframe', 'embed', 'object', 'frameset'].includes(name)) throw new Error('Embedded documents are unavailable')
     if (name === 'script') {
       if (src && (!/^(?:\.?\/)?app\.js$/.test(src) || !files['app.js'])) throw new Error('Unsupported script ' + src.slice(0, 100))
-      const type = attr('type').trim().toLowerCase()
       if (type === 'module') throw new Error('Use classic JS instead of modules')
-      if (!src && (!type || /javascript|ecmascript/.test(type))) {
-        syntaxCheck(element.childNodes.filter(dom.isTextNode).map(n => n.value).join(''), 'index.html')
+      if (!src && (!type || /^(text|application)\/(x-)?(javascript|ecmascript)$/.test(type))) {
+        const code = element.childNodes.filter(dom.isTextNode).map(n => n.value).join('')
+        if (syntaxCheck(code, 'index.html')) hasLogic = true
       }
     } else if (name === 'link' && attr('rel') === 'stylesheet') {
       if (!/^(?:\.?\/)?styles\.css$/.test(attr('href')) || !files['styles.css']) throw new Error('Unsupported stylesheet')
@@ -52,6 +70,6 @@ export function validate(files: Files) {
     }
     for (const child of element.childNodes) if (dom.isElementNode(child)) pending.push(child)
   }
-  if (!hasBody && !files['app.js']?.trim()) throw new Error('Provide visible HTML in the body')
-  if (files['app.js']) syntaxCheck(files['app.js'], 'app.js')
+  if (!hasBody && !hasLogic) throw new Error('Provide visible HTML in the body')
+  if (needsHandler && !hasLogic) throw new Error('Buttons have no JS. Add app.js with working event handlers for the existing controls. Form handlers must prevent default submission.')
 }

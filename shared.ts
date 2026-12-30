@@ -1,4 +1,5 @@
 export type Files = Record<string, string>
+export interface ToolInfo {name:string; label:string; plugin:boolean}
 export type AgentEvent =
   | {type:'status'; text:string}
   | {type:'plan'; tasks:string[]}

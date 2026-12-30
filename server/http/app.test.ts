@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {once} from 'node:events'
 import {studioServer} from './app.js'
 import {RunLimits} from './limits.js'
+import {AgentError} from '../agent/errors.js'
 
 test('hourly client, daily global and in-flight limits are independent',()=>{
   const limits = new RunLimits({concurrent:1,hourly:1,daily:2})
@@ -20,8 +21,9 @@ test('hourly client, daily global and in-flight limits are independent',()=>{
 test('gateway validates inputs before reserving; response events are ordered and failures are redacted',async t=>{
   const origin = 'https://app.example'
   const server = studioServer({apiKey:'private-fixture',model:'test',baseURL:'',origin,trustProxy:false,timeout:1000,
-    limits:new RunLimits({concurrent:1,hourly:2,daily:2})},async (input,emit)=>{
+    limits:new RunLimits({concurrent:1,hourly:3,daily:3})},async (input,emit)=>{
     if (input.prompt==='fail') throw new Error(input.apiKey)
+    if (input.prompt==='limit') throw new AgentError('truncated')
     emit({type:'plan',tasks:['step']})
     return {reply:input.prompt,files:{'index.html':'<p>hi</p>'},state:{}}
   })
@@ -45,5 +47,8 @@ test('gateway validates inputs before reserving; response events are ordered and
   const failed = await (await post({prompt:'fail'})).text()
   assert.match(failed,/error/)
   assert.doesNotMatch(failed,/private-fixture/)
+  const limited = await (await post({prompt:'limit'})).text()
+  assert.match(limited,/truncated/)
+  assert.match(limited,/上限/)
   assert.equal((await post({prompt:'ok'})).status,429)
 })

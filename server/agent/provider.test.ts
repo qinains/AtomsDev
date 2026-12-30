@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { AgentEvent } from '../../shared.js'
 import { chatProvider, HistoryRejected } from './provider.js'
+import { AgentError } from './errors.js'
 
 const provider = chatProvider({ baseURL: 'https://provider.invalid/', apiKey: 'fixture-only', model: 'deepseek-flash' })
 const request = {
@@ -59,8 +60,113 @@ test('only explicit history errors permit rollback and no partial stream is acce
     globalThis.fetch = async () => new Response('messages[3] mismatch', { status: 422 })
     await assert.rejects(provider.complete(request), HistoryRejected)
     globalThis.fetch = async () => new Response('sensitive: messages[3]', { status: 401 })
-    await assert.rejects(provider.complete(request), e => e instanceof Error && !(e instanceof HistoryRejected) && !e.message.includes('sensitive'))
+    await assert.rejects(provider.complete(request), e => e instanceof AgentError && e.code === 'provider' &&
+      e.status === 401 && !e.message.includes('sensitive'))
+    globalThis.fetch = async () => new Response('data: sensitive\n\n')
+    await assert.rejects(provider.complete(request), e => e instanceof AgentError && e.code === 'malformed' &&
+      !e.message.includes('sensitive'))
     globalThis.fetch = async () => stream([{ choices: [{ delta: { content: 'partial' } }] }])
     await assert.rejects(provider.complete(request), /未完成/)
+  } finally { globalThis.fetch = original }
+})
+
+test('provider errors include only typed failure code and upstream status', async () => {
+  const original = globalThis.fetch
+  try {
+    for (const [status, reason, code] of [
+      [400, 'invalid chat history', 'history'], [400, 'unknown tool', 'provider'],
+      [422, 'unsupported field', 'provider'], [429, 'rate limited', 'provider'], [503, 'tool_call_id', 'provider'],
+    ] as const) {
+      globalThis.fetch = async () => new Response('private marker: ' + reason, { status })
+      await assert.rejects(provider.complete(request), e =>
+        e instanceof AgentError && e.code === code && e.status === status && !e.message.includes('private marker'))
+    }
+    for (const event of [{ error: { message: 'private' } }, { choices: [{ finish_reason: 'content_filter' }] }]) {
+      globalThis.fetch = async () => stream([event])
+      await assert.rejects(provider.complete(request), e => e instanceof AgentError && e.code === 'stream' && !e.message.includes('private'))
+    }
+  } finally { globalThis.fetch = original }
+})
+
+test('bad tool indices, duplicate IDs and incomplete metadata are rejected', async () => {
+  const original = globalThis.fetch
+  const first = { index: 0, id: 'a', function: { name: 'read_files', arguments: '{}' } }
+  try {
+    for (const fragments of [
+      [{ ...first, index: -1 }], [{ ...first, index: 8 }], [{ ...first, index: 2 }],
+      [first, { ...first, index: 1 }], [{ ...first, id: '' }], [{ ...first, function: {} }],
+    ]) {
+      globalThis.fetch = async () => stream([{ choices: [{ delta: { tool_calls: fragments }, finish_reason: 'tool_calls' }] }])
+      await assert.rejects(provider.complete(request), e => e instanceof AgentError && e.code === 'malformed')
+    }
+  } finally { globalThis.fetch = original }
+})
+
+test('malformed provider fields and unexpected terminal errors never masquerade as success', async () => {
+  const original = globalThis.fetch
+  try {
+    for (const choice of [
+      { delta: { content: { private: true } }, finish_reason: 'stop' },
+      { delta: { tool_calls: {} }, finish_reason: 'tool_calls' },
+      { delta: { tool_calls: [{ id: 'call', function: { name: 'save_project', arguments: {} } }] }, finish_reason: 'tool_calls' },
+      { delta: { content: 'partial' }, finish_reason: 'insufficient_system_resource' },
+    ]) {
+      globalThis.fetch = async () => stream([{ choices: [choice] }])
+      const events: AgentEvent[] = []
+      await assert.rejects(provider.complete({ ...request, emit: event => events.push(event) }),
+        e => e instanceof AgentError && ['stream', 'malformed'].includes(e.code))
+      assert.ok(!JSON.stringify(events).includes('private'))
+    }
+  } finally { globalThis.fetch = original }
+})
+
+test('length completion forwards usage without invalid cache metadata and marks partial calls truncated', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = async () => stream([
+    { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: 'x'.repeat(1001) } }] }, finish_reason: 'length' }] },
+    { usage: { prompt_tokens: -1, completion_tokens: -1 } },
+    { usage: { prompt_tokens: 4, completion_tokens: 1000, prompt_cache_hit_tokens: 'invalid' } },
+  ])
+  try {
+    const events: AgentEvent[] = []
+    const result = await provider.complete({ ...request, emit: e => events.push(e) })
+    assert.equal(result.truncated, true)
+    assert.equal(result.tokens, 1000)
+    const usage = events.filter(e => e.type === 'usage')
+    assert.equal(usage.length, 1)
+    assert.equal(usage[0].cached, undefined)
+    assert.equal(events[0].type, 'status')
+  } finally { globalThis.fetch = original }
+})
+
+test('generic chat gateway omits provider-specific thinking and supports final newline without DONE', async () => {
+  const original = globalThis.fetch
+  const other = chatProvider({ baseURL: 'https://provider.invalid/v1', apiKey: 'fixture-only', model: 'generic-chat' })
+  const tool = { name: 'inspect', description: 'Inspect draft', parameters: { type: 'object' } }
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, 'https://provider.invalid/v1/chat/completions')
+    assert.equal(init?.signal, request.signal)
+    assert.equal(init?.redirect, 'error')
+    const body = JSON.parse(String(init?.body))
+    assert.equal(body.thinking, undefined)
+    assert.deepEqual(body.tools, [{ type: 'function', function: tool }])
+    return new Response(': ping\n\ndata: {"choices":[{"finish_reason":"stop","delta":{"content":"ok"}}]}')
+  }
+  try {
+    assert.equal((await other.complete({ ...request, tools: [tool] })).text, 'ok')
+  } finally { globalThis.fetch = original }
+})
+
+test('a stream error cancels the reader even if cleanup rejects and does not leak cleanup text', async () => {
+  const original = globalThis.fetch
+  let cancelled = 0
+  globalThis.fetch = async () => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode('data: {"error":true}\n\n')) },
+    cancel() { cancelled++; throw new Error('private cleanup text') },
+  }))
+  try {
+    await assert.rejects(provider.complete(request),
+      e => e instanceof AgentError && e.code === 'stream' && !e.message.includes('private'))
+    assert.equal(cancelled, 1)
   } finally { globalThis.fetch = original }
 })

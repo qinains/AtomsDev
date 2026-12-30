@@ -4,6 +4,7 @@ import App from './ui/App'
 import { removeProjectStorage } from './preview'
 import { commit, list, sorted, type Entry } from './store'
 import { generate } from './stream'
+import {activeLinks,publicName,publishVersion,revokeLink,Viewer} from './share'
 import type { AgentEvent, AppProps, Version } from './contract'
 
 const uuid = () => crypto.randomUUID()
@@ -18,11 +19,15 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   const [draft,setDraft] = useState(project?.pending ?? '')
   const [error,setError] = useState(bootError)
   const [model,setModel] = useState('DeepSeek')
+  const [tools,setTools] = useState<AppProps['tools']>([])
   const [run,setRun] = useState<AppProps['run']>(null)
   const busy = useRef<AbortController|null>(null)
 
   useEffect(()=>{
-    fetch('/api/config').then(r=>r.json()).then(data=>setModel(data.model)).catch(()=>{})
+    fetch('/api/config').then(r=>r.json()).then(data=>{
+      setModel(data.model)
+      setTools(data.tools??[])
+    }).catch(()=>{})
   },[])
 
   function switchTo(next:string) {
@@ -63,6 +68,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     const row = projects.find(p=>p.id===key)
     if (!row || busy.current) return
     try {
+      await Promise.all(activeLinks(row).map(revokeLink))
       await commit(key,row.updatedAt,null)
       removeProjectStorage(key)
       setProjects(rows=>rows.filter(p=>p.id!==key))
@@ -73,7 +79,32 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   function rename(key:string,name:string) {
     const row = projects.find(p=>p.id===key)
     if (!row || !name.trim() || busy.current) return
-    void save({...row,name:name.trim().slice(0,80),updatedAt:timestamp(row)},row).catch(failure)
+    void save({...row,renamed:true,name:name.trim().slice(0,80),updatedAt:timestamp(row)},row).catch(failure)
+  }
+
+  const shareName=publicName(project,current)
+  const links=activeLinks(project)
+  const shares=links.map(({owner,...publicInfo})=>publicInfo)
+  async function publish() {
+    if (!project || !current || busy.current) throw new Error('请等待构建完成。')
+    const existing = shares.find(link=>link.versionId===current.id)
+    if(existing) return existing
+    const link=await publishVersion(shareName,current)
+    try {
+      await save({...project,links:[link,...links],updatedAt:timestamp(project)},project)
+    } catch (e) {
+      await revokeLink(link)
+      throw e
+    }
+    const {owner,...info}=link
+    return info
+  }
+  async function revoke(key:string) {
+    if (!project || busy.current) throw new Error('请等待构建完成。')
+    const link=links.find(item=>item.id===key)
+    if(!link) return
+    await revokeLink(link)
+    await save({...project,links:links.filter(l=>l.id!==key),updatedAt:timestamp(project)},project)
   }
 
   function append(row:Entry,version:Version) {
@@ -127,10 +158,12 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     }
   }
 
-  return <App {...{projects,project,current,draft,setDraft,run,error,model,rename,remove,submit,restore}}
+  return <App {...{projects,project,current,draft,setDraft,run,error,model,rename,remove,submit,restore,shares,publish,revoke,shareName,tools}}
     open={navigate} home={()=>navigate('')} stop={()=>busy.current?.abort()} dismissError={()=>setError(null)} />
 }
 
 const root = createRoot(document.getElementById('root')!)
-list().then(initial=>root.render(<Studio initial={initial} bootError={null}/>))
+const shared=location.pathname.match(/^\/s\/([\w-]{24})$/)
+if(shared) root.render(<Viewer id={shared[1]}/>)
+else list().then(initial=>root.render(<Studio initial={initial} bootError={null}/>))
   .catch(()=>root.render(<Studio initial={[]} bootError="无法读取本地项目，请启用浏览器存储并刷新。"/>))

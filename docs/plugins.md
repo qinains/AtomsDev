@@ -1,0 +1,49 @@
+# 扩展指南 · 给 Agent 增加一个工具
+
+从首页「使用帮助 → 扩展能力」或项目「上下文 → 扩展能力」检查当前启用的工具、模型和渲染器。工具名称来自运行中的服务端，而非写死在界面里。两种已启用的工具插件：
+
+- [search_files](../server/agent/plugins/search-files.ts)：按字面量查找现有代码，只返回少量片段及文件偏移。适用于「把保存按钮改成蓝色」等定点修改。
+- [inspect_structure](../server/plugins/structure.ts)：只列出静态 HTML 中的页面标题、控件与 ID，适合「先查看页面结构，再给表单字段补充标签」。不执行脚本，不等同于检查运行后的 DOM。
+
+## 先试一次配置变更
+
+在本地 `.env` 添加 `ENABLED_PLUGINS=search_files`，重启服务，刷新页面。能力清单中只会有一个扩展工具，模型请求中的扩展也同步减少；三个内置工具不变。设为空字符串表示关闭全部扩展，移除配置则加载全部已注册扩展。拼写错误会阻止启动，避免静默回退。
+
+## 实现一个统计文件数的插件
+
+先在 [catalog.test.ts](../server/plugins/catalog.test.ts) 看可运行的契约测试，执行 `npx tsx --test server/plugins/catalog.test.ts`。然后新建 `server/plugins/count.ts`：
+
+```ts
+import type { ToolPlugin } from '../agent/tools.js'
+
+export const countFiles: ToolPlugin = {
+  name: 'count_files',
+  description: 'Count the files of the current draft without reading their content.',
+  parameters: { type: 'object', properties: {}, additionalProperties: false },
+  run(_, { files, emit }) {
+    const count = Object.keys(files).length
+    emit({type:'tool', name:'count_files', detail:count+' 个文件'})
+    return JSON.stringify({count})
+  }
+}
+```
+
+在 `server/index.ts` 导入并使用 catalog 的第二个参数即可接入：
+
+```ts
+import {countFiles} from './plugins/count.js'
+const plugins = catalog(env.ENABLED_PLUGINS, [{label:'统计文件数量',tool:countFiles}])
+```
+
+若设置了允许清单，请加入新名称。无需修改对话 UI、流式协议或 Agent 循环。内置工具与扩展工具不得重名。工具可同步或异步；异步工具必须遵守 signal，校验参数并限制结果大小。模型可能不选择使用某个工具，验收时应检查注册清单、离线调用与实际工具事件三者，不把可用误当成已执行。
+
+## 其他扩展边界
+
+| 需求 | 改动范围 | 契约测试 |
+| --- | --- | --- |
+| 兼容 Chat Completions 的模型 | 服务端地址、密钥、模型 ID | [SSE 测试](../server/agent/provider.test.ts) |
+| 不同协议或私有推理服务 | 实现 Provider.complete 并在 generate 第三个参数中注入 provider，统一错误与用量 | [Agent 测试](../server/agent/agent.test.ts) |
+| 将已有格式转换为网页 | 注册可信 Renderer，输出 HTML、CSS、JS；预览和 ZIP 共用 | [预览测试](../src/preview/preview.test.ts) |
+| 支持新文件类型或 npm 编译 | **不止注册**：需扩展文件白名单、校验、导出清单与隔离编译环境 | 增加构建、预览与导出一致性测试 |
+
+插件是部署方审核过的代码，在进程中运行，并非第三方代码沙箱。浏览器和模型不能提交插件地址或动态安装包；项目文件是工具输入，不会作为服务端插件执行。

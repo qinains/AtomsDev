@@ -62,7 +62,8 @@ export class WorkingHistory {
     }
     const meta = { priorTurnIds: this.turns.map(t => t.id), activeIds: keep, memory: note }
     rows.push({ role: 'user', content: 'Workspace context: ' + JSON.stringify(meta) + '\nCurrent request: ' + current })
-    for (const [id, batch] of this.batches) if (keep.includes(id)) rows.push(...batch)
+    // Providers may normalize a request in-place. Never give them archive references.
+    for (const [id, batch] of this.batches) if (keep.includes(id)) rows.push(...structuredClone(batch))
     return rows
   }
 
@@ -71,7 +72,7 @@ export class WorkingHistory {
       throw new Error('工具调用记录不完整')
     }
     const id = (this.ids().at(-1) ?? 0) + 1
-    const batch: Message[] = [{ role: 'assistant', content: text, ...(calls.length && { tool_calls: calls }) }]
+    const batch: Message[] = [{ role: 'assistant', content: text, ...(calls.length && { tool_calls: structuredClone(calls) }) }]
     calls.forEach((c, i) => batch.push({ role: 'tool', tool_call_id: c.id, content: results[i]! }))
     this.batches.set(id, batch)
     this.view.keep.push(id)
@@ -130,7 +131,7 @@ export class WorkingHistory {
 
   checkpoint(request: string, reply: string): State {
     const id = (this.turns.at(-1)?.id ?? 0) + 1
-    const turns = [...this.turns, { id, request, reply: reply.slice(0, 800) }]
+    const turns = [...this.turns.map(turn => ({ ...turn })), { id, request, reply: reply.slice(0, 800) }]
     // Only the persistent view is serialized. Tool batches stay request-local.
     while (turns.length > MAX_TURNS || JSON.stringify(turns).length > MAX_ARCHIVE) turns.shift()
     const keep = turns.map(t => t.id).filter(k => k === id || this.view.keep.includes(k))

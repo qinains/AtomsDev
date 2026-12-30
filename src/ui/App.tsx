@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
-  ArrowRight, ArrowUpRight, Boxes, Check, ChevronLeft,
+  ArrowRight, ArrowUpRight, Boxes, Check, ChevronDown, ChevronLeft,
   CircleHelp, Clock3, Download, FileCode2, FolderOpen, History, Layers3, Loader,
-  MessageSquareText, PencilLine, Plus, Search, Trash2, X,
+  MessageSquareText, PencilLine, Plus, Search, Share2, Trash2, X,
 } from 'lucide-react'
 import type { AgentEvent, AppProps, Project } from '../contract'
-import { Preview, downloadProject } from '../preview'
+import { Preview, downloadProject, renderers } from '../preview'
 import { DashboardArt, FocusArt, Mark, Sculpture, TravelArt } from './Art'
 import { Workspace } from './Workspace'
 import { Composer, when } from './Composer'
+import { SharePanel } from './SharePanel'
 import '@fontsource-variable/manrope'
 import './styles.css'
 
 type Modal =
-  | { kind: 'search' | 'help' | 'history' | 'context' }
+  | { kind: 'search' | 'help' | 'history' | 'context' | 'share' }
   | { kind: 'rename' | 'remove'; item: Project }
 
 type Show = (dialog: Modal) => void
@@ -106,6 +107,7 @@ function Header({app, show}:{app:AppProps; show:Show}) {
         <button title="上下文" className="text-button" onClick={()=>show({kind:'context'})}><Layers3/><span>上下文</span></button>
         <button title="历史版本" className="text-button" onClick={()=>show({kind:'history'})}><History/><span>历史版本</span></button>
         <button title="下载源码" disabled={!current || busy} className="primary dark" onClick={save}>{busy?<Loader className="spin"/>:<Download/>}<span>下载源码</span></button>
+        <button title="分享" aria-label="分享" disabled={!current || Boolean(run)} className="primary share-trigger" onClick={()=>show({kind:'share'})}><Share2/><span>分享</span></button>
       </> : <>
         <button className="search-trigger" onClick={()=>show({kind:'search'})} title="查找项目"><Search size={16}/><span>查找项目</span><kbd>{/Mac/i.test(navigator.platform)?'⌘ K':'Ctrl K'}</kbd></button>
         <button className="icon" onClick={()=>show({kind:'help'})} title="使用帮助"><CircleHelp/></button>
@@ -119,7 +121,7 @@ function Overlay({children, title, close}: {children:ReactNode; title:string; cl
   useEffect(()=>{
     const dialog = ref.current!
     dialog.showModal()
-    dialog.querySelector('input')?.focus()
+    dialog.querySelector<HTMLInputElement>('input:not([readonly])')?.focus()
     return ()=>dialog.close()
   },[])
   return <dialog ref={ref} aria-label={title} onCancel={close} onClick={e=>{if(e.target===ref.current) close()}}>
@@ -160,6 +162,31 @@ function WorkingMemory({state}: {state:unknown}) {
   </>
 }
 
+function Extensions({app}:{app:AppProps}) {
+  const tools=app.tools ?? []
+  return <details className="extensions" onToggle={e=>{
+    if (e.currentTarget.open) e.currentTarget.scrollIntoView({block:'nearest'})
+  }}>
+    <summary>
+      <Boxes size={17}/><span>扩展能力</span>
+      <small>{tools.length} 个工具</small><ChevronDown size={16}/>
+    </summary>
+    <dl>
+      <div><dt>模型</dt><dd>{app.model}</dd></div>
+      <div><dt>渲染器</dt><dd>{renderers.map(renderer=><code key={renderer.id}>{renderer.id}</code>)}</dd></div>
+    </dl>
+    <ul aria-label="已注册工具">
+      {tools.map(tool=><li key={tool.name}>
+        <code>{tool.name}</code>
+        <small className={tool.plugin?'plugin':''}>{tool.plugin?'扩展':'内置'}</small>
+        <span>{tool.label}</span>
+      </li>)}
+    </ul>
+    {!tools.length && <p>暂无工具注册信息。</p>}
+    <a href="https://github.com/qinains/AtomsDev/blob/main/docs/plugins.md" target="_blank" rel="noopener noreferrer">插件开发指南<ArrowUpRight size={14}/></a>
+  </details>
+}
+
 function Context({app}:{app:AppProps}) {
   const versions = app.project?.versions || []
   const events = app.run?.events ?? app.current?.events ?? []
@@ -183,6 +210,7 @@ function Context({app}:{app:AppProps}) {
       <strong>V{action.version} · {action.action}</strong>
       <p>{action.detail}</p>
     </div>)}
+    <Extensions app={app}/>
   </section>
 }
 
@@ -196,9 +224,13 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
       <p>在右侧操作生成的应用，通过对话继续调整。每次成功构建会保存一个版本，可随时恢复、下载源码。</p>
       <h3><FolderOpen/>项目保存在本机</h3>
       <p>项目与版本保存在当前浏览器。清理浏览数据会丢失记录，请及时下载。生成时需求和相关代码会发送给模型，请勿输入敏感信息。</p>
+      <h3><Share2/>分享应用快照</h3>
+      <p>点击分享可创建 14 天有效的公开链接。仅分享应用名称和源码，不含对话与本机运行数据。请在清除浏览器数据前撤销不需要的链接。</p>
+      <Extensions app={app}/>
     </div>
   </Overlay>
   if (modal.kind==='context') return <Overlay title="工作上下文" close={close}><Context app={app}/></Overlay>
+  if (modal.kind==='share') return <Overlay title="分享应用" close={close}><SharePanel app={app}/></Overlay>
   if (modal.kind==='history') {
     const versions = app.project?.versions || []
     return <Overlay title="历史版本" close={close}>
@@ -231,7 +263,7 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
         close()
       }}>
         {rename ? <input aria-label="项目名称" value={value} maxLength={80} onChange={e=>setValue(e.target.value)}/> :
-          <p>「{modal.item.name}」的所有版本都会被删除，且无法恢复。</p>}
+          <p>「{modal.item.name}」的所有版本都会被删除，且无法恢复。若有分享链接，删除时会尝试撤销；未撤销的链接将在到期后失效。</p>}
         <div className="buttons">
           <button type="button" className="secondary" onClick={close}>取消</button>
           <button className={'primary '+(rename?'dark':'danger')} disabled={rename&&!value.trim()}>{rename?'保存':'确认删除'}</button>

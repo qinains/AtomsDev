@@ -17,6 +17,11 @@ export interface Project {
   currentId:string
 }
 export interface AppProps {
+  tools:import('../shared').ToolInfo[]
+  shareName:string
+  shares:ShareLink[] // for this project, most recent first
+  publish:()=>Promise<ShareLink> // creates or returns current version link; throws Error(message)
+  revoke:(id:string)=>Promise<void> // throws Error(message)
   projects: Project[] // most recent first
   project: Project | null // null = home
   current: Version | null
@@ -33,4 +38,17 @@ export interface AppProps {
   stop:()=>void
   restore:(versionId:string)=>void // creates new copy at end of history
   dismissError:()=>void
+}
+export interface ShareLink {
+  id:string
+  url:string
+  versionId:string
+  expiresAt:number
+}
+export interface SharedProps {
+  id:string
+  snapshot: {name:string; files:Files; expiresAt:number} | null
+  error:string | null
+  remix:()=>Promise<void> // opens a private copy in local studio; throws Error(message)
+  home:()=>void
 }

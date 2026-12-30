@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { AgentEvent, AgentInput } from '../../shared.js'
 import { WorkingHistory } from './history.js'
-import { generate } from './index.js'
+import { AgentError, generate } from './index.js'
 import { HistoryRejected, type Completion, type Provider, type ToolCall } from './provider.js'
 import { validate } from './validate.js'
 
@@ -97,7 +97,8 @@ test('rejecting an unaccepted edit retains the new evidence without rerunning to
   assert.equal(restored.messages.filter(m => m.role === 'tool').length, 1)
   assert.equal(fixture.events.filter(e => e.type === 'context' && e.action === 'edit').length, 1)
   const fail = script(edit, new Error('transport'))
-  await assert.rejects(generate({ ...input, state }, fail.emit, fail), /transport/)
+  await assert.rejects(generate({ ...input, state }, fail.emit, fail),
+    e => e instanceof AgentError && e.code === 'stream' && !e.message.includes('transport'))
   assert.equal(fail.requests.length, 2)
 })
 
@@ -138,6 +139,149 @@ test('plugins receive only workspace capabilities and cancellation stops generat
   }] })
   assert.equal(fixture.requests[1].messages.at(-1)!.content, 'Custom result')
   await assert.rejects(generate({ ...input, signal: AbortSignal.abort() }, fixture.emit, fixture), /aborted/i)
-  const over = script({ ...complete, truncated: true, tokens: 12000 })
+  const over = script({ ...complete, truncated: true, tokens: 15000 }, { ...complete, truncated: true, tokens: 10000 })
   await assert.rejects(generate(input, over.emit, over), /上限/)
+  assert.deepEqual(over.requests.map(r => r.maxTokens), [15000, 10000])
+})
+
+test('a long build can exceed the old per-request limit and still repair the draft', async () => {
+  const html = '<button>Start</button><script type="application/json">{}</script>'
+  const initial = batch(call('save_project', { ...save, changes: [{ path: 'index.html', content: html }] }))
+  const js = 'document.querySelector("button").onclick = () => document.title = "Running"'
+  const fixed = batch(call('save_project', { ...save, changes: [{ path: 'app.js', content: js }] }))
+  const retry = script({ ...initial, tokens: 13000 }, fixed)
+  const result = await generate(input, retry.emit, retry)
+  assert.deepEqual(result.files, { 'index.html': html, 'app.js': js })
+  assert.deepEqual(retry.requests.map(r => r.maxTokens), [15000, 12000])
+  assert.match(retry.requests[1].messages.at(-1)!.content, /Buttons have no JS/)
+})
+
+test('truncated responses retry with a compact prompt; incomplete batches do not enter history', async () => {
+  const broken = call('save_project', {})
+  broken.function.arguments = '{"changes":"partial-body'
+  const malformed = batch(call('read_files', { paths: ['app.js'] }, 'read'), broken)
+  const fixture = script({ ...malformed, truncated: true, tokens: 15000 }, malformed, complete)
+  const result = await generate(input, fixture.emit, fixture)
+  assert.deepEqual(result.files, files)
+  assert.deepEqual(fixture.requests.map(r => r.maxTokens), [15000, 10000, 9900])
+  assert.match(fixture.requests[1].messages.at(-1)!.content, /compact/)
+  assert.ok(!JSON.stringify(fixture.requests[2].messages).includes('partial-body'))
+  assert.ok(!fixture.events.some(e => e.type === 'tool' && e.name === 'read_files'))
+  const fail = script({ ...malformed, tokens: 15000 }, { ...malformed, tokens: 10000 })
+  await assert.rejects(generate(input, fail.emit, fail),
+    e => e instanceof AgentError && e.code === 'malformed' && !e.message.includes('partial-body'))
+})
+
+test('static sites and native controls work without JS; inline and delegated controls are accepted', () => {
+  const check = (html: string) => validate({ 'index.html': html })
+  check('<p>Profile</p>')
+  check('<button popovertarget="info">Open</button><p popover id="info">Help</p>')
+  check('<form><button type="reset">Reset</button></form>')
+  check('<dialog open><form method="dialog"><button>Close</button></form></dialog>')
+  check('<form onsubmit="return false"><button>Submit</button></form>')
+  check('<button onclick="this.remove()">Remove</button>')
+  check('<button>Start</button><script>document.onclick = () => {}</script>')
+  assert.throws(() => check('<button>Start</button><script>  </script>'), /Buttons/)
+  assert.throws(() => check('<input type="button" value="Pause">'), /Buttons/)
+  assert.throws(() => validate({ 'index.html': '<button>Start</button>', 'app.js': '"use strict"; // TODO' }), /Buttons/)
+})
+
+test('request and cumulative character limits stop unproductive agents', async () => {
+  const search = batch(call('context_history', { action: 'list' }))
+  const loop = script(...Array(8).fill(search))
+  const budget = (e: unknown) => e instanceof AgentError && e.code === 'budget'
+  await assert.rejects(generate(input, loop.emit, loop), budget)
+  assert.equal(loop.requests.length, 7)
+  const read = batch(call('read_files', { paths: ['app.js'] }))
+  const large = script(...Array(8).fill(read))
+  await assert.rejects(generate({ ...input, files: { 'app.js': 'x'.repeat(80000) } }, large.emit, large), budget)
+  assert.equal(large.requests.length, 3)
+})
+
+test('no tools and omitted usage charge the reserved output budget and never persist partial replies', async () => {
+  const empty = { calls: [], text: 'not a project' }
+  const fixture = script(empty, empty)
+  await assert.rejects(generate(input, fixture.emit, fixture), e => e instanceof AgentError && e.code === 'no_tool')
+  assert.deepEqual(fixture.requests.map(r => r.maxTokens), [15000, 10000])
+  assert.ok(!JSON.stringify(fixture.requests[1].messages).includes(empty.text))
+})
+
+test('abort during provider or plugin execution prevents subsequent tools and checkpoint', async () => {
+  for (const phase of ['provider', 'tool']) {
+    const controller = new AbortController()
+    const cancelled = new Error('test cancellation')
+    let runs = 0
+    const provider: Provider = {
+      async complete({ signal }) {
+        assert.equal(signal, controller.signal)
+        if (phase === 'provider') controller.abort(cancelled)
+        return batch(call('pause', {}), call('save_project', save, 'save'))
+      },
+    }
+    const events: AgentEvent[] = []
+    await assert.rejects(generate({ ...input, signal: controller.signal }, e => events.push(e), {
+      provider,
+      tools: [{
+        name: 'pause', description: 'pause', parameters: {},
+        async run() { runs++; controller.abort(cancelled); return 'not committed' },
+      }],
+    }), e => e === cancelled)
+    assert.equal(runs, phase === 'tool' ? 1 : 0)
+    assert.ok(!events.some(e => e.type === 'tool' || e.type === 'context'))
+  }
+})
+
+test('invalid saved memory preserves valid project and accepted prior selection', async () => {
+  const initial = script(complete)
+  const first = await generate(input, initial.emit, initial)
+  const fixture = script(batch(call('save_project', { ...save, keep: [999], note: 'invalid' })))
+  const result = await generate({ ...input, state: first.state }, fixture.emit, fixture)
+  assert.deepEqual(result.files, files)
+  assert.equal((result.state as { note: string }).note, save.note)
+  assert.ok(fixture.events.some(e => e.type === 'context' && e.action === 'rejected'))
+})
+
+test('an accepted edit is never rolled back after a later independent rejection', async () => {
+  const edit = batch(call('context_history', { action: 'edit', keep: [], note: 'settled' }))
+  const fixture = script(edit, batch(call('context_history', { action: 'list' })), new HistoryRejected(422))
+  await assert.rejects(generate(input, fixture.emit, fixture), e => e instanceof AgentError && e.code === 'history')
+  assert.equal(fixture.requests.length, 3)
+  assert.ok(!fixture.events.some(e => e.type === 'context' && e.action === 'rollback'))
+})
+
+test('duplicate plugin registration fails before contacting the provider', async () => {
+  const fixture = script()
+  await assert.rejects(generate(input, fixture.emit, { ...fixture,
+    tools: [{ name: 'save_project', description: 'duplicate', parameters: {}, run: () => 'unused' }],
+  }), /Duplicate tool/)
+  assert.equal(fixture.requests.length, 0)
+})
+
+test('bounded multi-file reads expose continuation offsets, missing files and exact second pages', async () => {
+  const source = 'x'.repeat(20000) + 'target'
+  const fixture = script(
+    batch(call('read_files', { paths: ['styles.css', 'app.js'] })),
+    batch(call('read_files', { paths: ['styles.css'], offset: 20000 })),
+    complete,
+  )
+  await generate({ ...input, files: { 'styles.css': source } }, fixture.emit, fixture)
+  const [page, missing] = JSON.parse(fixture.requests[1].messages.at(-1)!.content)
+  assert.equal(page.source.length, 20000)
+  assert.equal(page.nextOffset, 20000)
+  assert.deepEqual(missing, { path: 'app.js', missing: true })
+  assert.deepEqual(JSON.parse(fixture.requests[2].messages.at(-1)!.content),
+    [{ path: 'styles.css', source: 'target' }])
+})
+
+test('ambiguous replacements reject all edits, and dollar patterns remain literal in unique replacements', async () => {
+  const css = { path: 'styles.css', find: 'green', content: 'red' }
+  const change = { path: 'index.html', find: 'Header', content: '$& $$ $1' }
+  const fixture = script(
+    batch(call('save_project', { ...save, changes: [css, change] })),
+    batch(call('save_project', { ...save, changes: [{ ...change, find: 'Old Header' }] })),
+  )
+  const result = await generate({ ...input, files: { ...files, 'index.html': '<p>Old Header, New Header</p>' } }, fixture.emit, fixture)
+  assert.match(fixture.requests[1].messages.at(-1)!.content, /exactly one literal/)
+  assert.equal(result.files['index.html'], '<p>$& $$ $1, New Header</p>')
+  assert.equal(result.files['styles.css'], files['styles.css'])
 })

@@ -1,4 +1,5 @@
 import type { AgentEvent, AgentInput } from '../../shared.js'
+import { AgentError } from './errors.js'
 
 export type Emit = (event: AgentEvent) => void
 export type ToolCall = {
@@ -31,7 +32,9 @@ export interface Provider {
   }): Promise<Completion>
 }
 
-export class HistoryRejected extends Error {}
+export class HistoryRejected extends AgentError {
+  constructor(status?: number) { super('history', status) }
+}
 
 async function* events(body: ReadableStream<Uint8Array>) {
   const reader = body.getReader()
@@ -47,7 +50,11 @@ async function* events(body: ReadableStream<Uint8Array>) {
         if (!line.startsWith('data:')) continue
         const data = line.slice(5).trim()
         if (data === '[DONE]') return
-        if (data) yield JSON.parse(data)
+        if (data) {
+          let event
+          try { event = JSON.parse(data) } catch { throw new AgentError('malformed') }
+          yield event
+        }
       }
       if (done) return
     }
@@ -75,10 +82,10 @@ export function chatProvider({ baseURL, apiKey, model }: Pick<AgentInput, 'baseU
         if (response.status === 400 || response.status === 422) {
           const error = await response.text()
           if (/message(s)?\[|invalid (chat )?history|tool_call_id/i.test(error)) {
-            throw new HistoryRejected('模型未接受当前工作上下文')
+            throw new HistoryRejected(response.status)
           }
         }
-        throw new Error('生成服务暂不可用 (' + response.status + ')，请稍后重试')
+        throw new AgentError('provider', response.status)
       }
 
       const calls: ToolCall[] = []
@@ -89,24 +96,30 @@ export function chatProvider({ baseURL, apiKey, model }: Pick<AgentInput, 'baseU
       let size = 0
       let sentPlan = false
       for await (const event of events(response.body)) {
-        if (event.error) throw new Error('生成流中断，请重新生成')
+        if (!event || typeof event !== 'object') throw new AgentError('malformed')
+        if (event.error) throw new AgentError('stream')
         if (event.usage) {
           const { prompt_tokens: input, completion_tokens: output, prompt_cache_hit_tokens: cached } = event.usage
-          if (Number.isSafeInteger(input) && Number.isSafeInteger(output)) {
+          if (Number.isSafeInteger(input) && input >= 0 && Number.isSafeInteger(output) && output >= 0) {
             tokens = output
-            emit({ type: 'usage', input, output, cached })
+            emit({ type: 'usage', input, output,
+              cached: Number.isSafeInteger(cached) && cached >= 0 && cached <= input ? cached : undefined })
           }
         }
         const choice = event.choices?.[0]
         if (choice?.finish_reason) finish = choice.finish_reason
         const delta = choice?.delta
+        if ((delta?.content != null && typeof delta.content !== 'string') ||
+            (delta?.tool_calls != null && !Array.isArray(delta.tool_calls))) throw new AgentError('malformed')
         if (delta?.content) {
           text += delta.content
           emit({ type: 'delta', text: delta.content })
         }
         for (const fragment of delta?.tool_calls ?? []) {
+          if (!fragment || [fragment.id, fragment.function?.name, fragment.function?.arguments]
+            .some(field => field != null && typeof field !== 'string')) throw new AgentError('malformed')
           const i = fragment.index ?? 0
-          if (!Number.isInteger(i) || i < 0 || i >= 8) throw new Error('工具批次超出限制')
+          if (!Number.isInteger(i) || i < 0 || i >= 8) throw new AgentError('malformed')
           const call = calls[i] ??= { id: '', type: 'function', function: { name: '', arguments: '' } }
           call.id ||= fragment.id || ''
           const fn = call.function
@@ -133,9 +146,10 @@ export function chatProvider({ baseURL, apiKey, model }: Pick<AgentInput, 'baseU
           }
         }
       }
-      if (!finish || finish === 'content_filter') throw new Error('生成未完成，请精简需求后重试')
-      if (finish !== 'length' && Array.from(calls).some(call => !call?.id || !call.function.name)) {
-        throw new Error('工具调用不完整，请重试')
+      if (!['stop', 'tool_calls', 'length'].includes(finish)) throw new AgentError('stream')
+      if (finish !== 'length' && (new Set(calls.map(c => c.id)).size !== calls.length ||
+          Array.from(calls).some(call => !call?.id || !call.function.name))) {
+        throw new AgentError('malformed')
       }
       return { text, calls, tokens, truncated: finish === 'length' }
     },
