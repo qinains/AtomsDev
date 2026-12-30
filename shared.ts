@@ -2,6 +2,18 @@ export type Files = Record<string, string>
 export const screens = {expo:'app/index.tsx',react:'src/App.tsx'} as const
 export type Screen = keyof typeof screens
 export type Target = 'app'|'web'|Screen
+export type Mode = 'build'|'plan'|'goal'
+export type GoalStep = {action:'click'|'fill'|'visible'|'absent'|'reload';target:string;value?:string}
+export type GoalCheck = {title:string;steps:GoalStep[]}
+export type GoalFinding = {status:'pass'|'fail'|'manual';detail:string}
+export interface GoalProgress {
+  phase:'planning'|'building'|'checking'|'repairing'|'complete'|'review'|'incomplete'
+  checks:GoalCheck[]
+  attempt:0|1|2
+  findings?:GoalFinding[]
+  previous?:GoalFinding[]
+  confirmed?:number[]
+}
 export const screenIds = Object.keys(screens) as Screen[]
 export const inferTarget = (files:Files):Target =>
   screenIds.find(id=>Object.hasOwn(files,screens[id])) ?? 'app'
@@ -26,7 +38,8 @@ export type AgentEvent =
 
 export interface AgentInput {
   prompt:string
-  mode?:'build'|'plan'
+  mode?:Mode
+  goal?:{checks:GoalCheck[]; findings?:GoalFinding[]}
   target?:Target
   plan?:string
   files:Files
@@ -43,6 +56,7 @@ export interface AgentInput {
 }
 
 export interface AgentResult {
+  checks?:GoalCheck[]
   proposal?:string
   files:Files
   reply:string

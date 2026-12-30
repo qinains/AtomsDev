@@ -1,10 +1,12 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
+import type { ServerResponse } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { studioServer } from './app.js'
 import { providerRegistry } from '../providers.js'
 import { RunLimits } from './limits.js'
+import { RunStream } from './runs.js'
 
 const origin = 'https://studio.example'
 const result = { reply: 'ready', files: { 'index.html': '<p>Hi</p>' }, state: {} }
@@ -138,6 +140,29 @@ test('last disconnected reader starts a grace period then cancels upstream', asy
   const packets = await lines(await f.request('GET'))
   assert.equal(packets.at(-1).code, 'aborted')
   assert.equal(f.calls(), 1)
+})
+
+test('a stalled legacy socket with no close event is detached on the next heartbeat, releasing its lease once', async () => {
+  let releases = 0
+  let writes = 0
+  const stream = new RunStream(2000, false, { pulse: 5 }, () => { releases++ })
+  const reader = Object.assign(new EventEmitter(), {
+    writeHead() {},
+    // Some runtimes omit response.close and never acknowledge the final write.
+    write() { writes++; return false },
+    end() {},
+  })
+  try {
+    assert.equal(stream.attach(reader as unknown as ServerResponse, 0), 200)
+    await once(stream.signal, 'abort')
+    assert.equal(stream.stoppedBy, 'aborted')
+    assert.equal(writes, 1)
+    reader.emit('error', Error('late socket error'))
+    reader.emit('close')
+    stream.send({ type: 'done' }, true)
+    assert.equal(releases, 1)
+    assert.equal(writes, 1)
+  } finally { stream.stop('aborted') }
 })
 
 test('racing POSTs share one generation; reconnect during grace keeps the generation alive', async t => {

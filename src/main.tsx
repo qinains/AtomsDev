@@ -7,6 +7,7 @@ import { generate, ReconnectTimeout } from './stream'
 import {activeLinks,publicName,publishVersion,revokeLink,Viewer} from './share'
 import type { AgentEvent, AppProps, Attachment, Version } from './contract'
 import {attachmentError} from '../shared/attachments'
+import {newGoal,runGoal,toggleConfirmation} from './goal/run'
 
 const uuid = () => crypto.randomUUID()
 const routeId = () => location.hash.slice(1)
@@ -34,7 +35,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   const [tools,setTools] = useState<AppProps['tools']>([])
   const [run,setRun] = useState<AppProps['run']>(null)
   const busy = useRef<AbortController|null>(null)
-  const providerId = (run && project?.runProviderId) || selected
+  const providerId = ((run || project?.goalJob) && project?.runProviderId) || selected
   const model = providers.find(p=>p.id===providerId)?.model ?? defaultModel
 
   function selectProvider(key:string) {
@@ -135,7 +136,7 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
 
   function append(row:Entry,version:Version) {
     return save({...row,updatedAt:timestamp(row),pending:undefined,pendingAttachments:undefined,
-      runId:undefined,runProviderId:undefined,runMode:undefined,proposal:undefined,
+      runId:undefined,runProviderId:undefined,runMode:undefined,proposal:undefined,goalJob:undefined,
       versions:[...row.versions,version],currentId:version.id},row)
   }
 
@@ -145,8 +146,26 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     void save({...project,updatedAt:timestamp(project),proposal:undefined,pendingAttachments:undefined},project).catch(failure)
   }
 
+  async function discardGoal() {
+    if(!project?.goalJob?.paused || busy.current) return
+    try {
+      await save({...project,updatedAt:timestamp(project),goalJob:undefined,runId:undefined,
+        runMode:undefined,runProviderId:undefined,pendingAttachments:undefined},project)
+      setMode('build')
+      setError(null)
+    } catch(e) {failure(e)}
+  }
+
+  function confirmGoal(versionId:string,index:number) {
+    if(!project || project.goalJob || busy.current || current?.id!==versionId || !current.goal) return
+    const goal=toggleConfirmation(current.goal,index)
+    if(goal===current.goal) return
+    const versions=project.versions.map(v=>v.id===versionId?{...v,goal}:v)
+    void save({...project,versions,updatedAt:timestamp(project)},project).catch(failure)
+  }
+
   function restore(key:string) {
-    if (!project || busy.current) return
+    if (!project || busy.current || project.goalJob) return
     const index = project.versions.findIndex(v=>v.id===key)
     if (index===-1 || key===current?.id) return
     const version = project.versions[index]
@@ -158,14 +177,16 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
   // Only resume on opening an existing project. During a new turn the IDB
   // checkpoint is written before the first (and only) generation POST.
   useEffect(()=>{
-    if(project?.runId && project.pending && !busy.current) void submit(project.pending,true)
+    if(project?.pending && !busy.current && !project.goalJob?.paused &&
+       (project.runId || project.goalJob?.progress.phase==='checking')) void submit(project.pending,true)
   },[id])
 
   async function submit(value:string,resume=false,approvedPlan?:string) {
     const prompt = value.trim()
     if (busy.current || !prompt) return
     const intent=approvedPlan?'build':mode
-    if(!resume && project?.proposal && intent==='build' && !approvedPlan) return review(true)
+    if(!resume && project?.goalJob) return setError('请先继续或放弃当前目标。')
+    if(!resume && project?.proposal && intent!=='plan' && !approvedPlan) return review(true)
     if (!resume && !navigator.onLine) return setError('已离线，请联网后再发送。')
     if (!resume && project?.runId && project.pending===prompt &&
       JSON.stringify(project.pendingAttachments??[])===JSON.stringify(attachments)) resume=true
@@ -181,18 +202,31 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     busy.current = controller
     const base = project ?? {id:uuid(),target,name:Array.from(prompt.replace(/\s+/g,' ')).slice(0,24).join(''),
       updatedAt:0,versions:[],currentId:''}
-    const row:Entry = resume && project ? project :
+    let row:Entry = resume && project ? project :
       {...base,pending:prompt,pendingAttachments:attachments.length?attachments:undefined,
         runMode:intent,proposal:approvedPlan,
+        goalJob:intent==='goal'?{...newGoal(),events:[]}:undefined,
         runId:uuid(),runProviderId:selected||undefined,updatedAt:timestamp(base)}
     const attachmentNames=row.pendingAttachments?.map(a=>a.name)
+    const events:AgentEvent[] = [...(row.goalJob?.events??[])]
+    let reconnect=resume && !!row.runId
     setMode(row.runMode??'build')
     setError(null)
-    setRun({prompt,events:[],text:'',attachmentNames})
+    setRun({prompt,events:[...events],text:'',attachmentNames,goal:row.goalJob?.progress})
     setDraft('')
     setAttachments([])
-    const events:AgentEvent[] = []
     let persisted=resume
+    const notify=(event:AgentEvent)=>{
+      if(event.type!=='delta') events.push(event)
+      setRun(prev=>prev && (event.type==='delta'
+        ? {...prev,text:prev.text+event.text}
+        : {...prev,events:[...prev.events,event]}))
+    }
+    const replace=async(next:Entry)=>{
+      const saved={...next,updatedAt:timestamp(row)}
+      await save(saved,row)
+      row=saved
+    }
     try {
       if(!resume) await save(row,project??undefined)
       persisted=true
@@ -200,13 +234,41 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
         history.pushState(null,'','#'+row.id)
         setId(row.id)
       }
-      const result = await generate(prompt,current,controller.signal,event=>{
-        if (event.type!=='delta') events.push(event)
-        setRun(prev=>prev && (event.type==='delta'
-          ? {...prev,text:prev.text+event.text}
-          : {...prev,events:[...prev.events,event]}))
-      },{id:row.runId!,resume,providerId:row.runProviderId,attachments:row.pendingAttachments,
-        mode:row.runMode==='plan'?'plan':undefined,plan:row.proposal,target:row.target==='app'?undefined:row.target})
+      const options={providerId:row.runProviderId,attachments:row.pendingAttachments,
+        target:row.target==='app'?undefined:row.target}
+      if(row.goalJob) {
+        const job=row.goalJob
+        if(job.paused) {
+          // A stopped request has no active ID. Only a deliberate resume can
+          // start a replacement request, never a reload of the paused page.
+          const runId=job.progress.phase==='checking'?undefined:row.runId??uuid()
+          await replace({...row,runId,goalJob:{...job,paused:false}})
+        }
+        const result=await runGoal(job,{
+          signal:controller.signal,
+          request:(goal,files)=>generate(prompt,files?{files,state:current?.state}:current,controller.signal,notify,
+            {...options,id:row.runId!,resume:reconnect,mode:'goal',goal}),
+          async verify(files,checks,signal) {
+            const {verifyGoal}=await import('./preview/goal')
+            signal.throwIfAborted()
+            return verifyGoal(files,checks,signal,findings=>{
+              if (!signal.aborted) setRun(prev=>prev?.goal?{...prev,goal:{...prev.goal,findings}}:prev)
+            })
+          },
+          async persist(next) {
+            await replace({...row,runId:next.progress.phase==='checking'?undefined:uuid(),
+              goalJob:{...next,events:[...events]}})
+            reconnect=false
+            setRun(prev=>prev && {...prev,text:'',goal:next.progress})
+          },
+        })
+        controller.signal.throwIfAborted()
+        await append(row,{id:uuid(),createdAt:Date.now(),prompt,events,attachmentNames,...result})
+        setMode('build')
+        return
+      }
+      const result = await generate(prompt,current,controller.signal,notify,
+        {...options,id:row.runId!,resume,mode:row.runMode==='plan'?'plan':undefined,plan:row.proposal})
       controller.signal.throwIfAborted()
       if(row.runMode==='plan') {
         if(!result.proposal) throw Error('未获得可用计划，请重新规划。')
@@ -223,7 +285,10 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
       setDraft(prompt)
       setAttachments(row.pendingAttachments??[])
       if (!controller.signal.aborted) failure(e)
-      if(persisted && !(e instanceof ReconnectTimeout)) {
+      if(persisted && row.goalJob) {
+        await save({...row,runId:e instanceof ReconnectTimeout?row.runId:undefined,
+          goalJob:{...row.goalJob,paused:true},updatedAt:timestamp(row)},row).catch(failure)
+      } else if(persisted && !(e instanceof ReconnectTimeout)) {
         // Keep retry files on screen, but never restore discarded content on a later visit.
         await save({...row,runId:undefined,runProviderId:undefined,pendingAttachments:undefined,
           updatedAt:timestamp(row)},row).catch(failure)
@@ -238,6 +303,9 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
     defaultProvider,mode,setMode,target,setTarget,reviewing,review,discardPlan,
     rename,remove,submit,restore,shares,publish,revoke,shareName,tools}}
     proposal={run?undefined:project?.proposal}
+    pausedGoal={!run && project?.goalJob?.paused?project.goalJob.progress:undefined}
+    resumeGoal={()=>{if(project?.goalJob?.paused && project.pending) void submit(project.pending,true)}}
+    discardGoal={discardGoal} confirmGoal={confirmGoal}
     approvePlan={plan=>{review(false);void submit(draft,false,plan)}}
     open={navigate} home={()=>navigate('')} stop={()=>busy.current?.abort()} dismissError={()=>setError(null)} />
 }

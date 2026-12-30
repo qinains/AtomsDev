@@ -36,6 +36,19 @@
 .goal-form label { display:grid; gap:6px; font-size:12px; font-weight:600; color:#554e47 }
 .goal-form :is(textarea,input) { width:100%; padding:8px 10px; resize:vertical; border-radius:9px; border:1px solid var(--line); font-size:13px; font-weight:400 }
 .goal-form textarea:focus { outline:1px solid #ffab7b }
+.home .composer:has(.goal-example) textarea { height:54px }
+.goal-example {
+  align-self:flex-start; margin:0 0 11px; padding:6px 10px; gap:5px;
+  color:#a54212; background:#fff3e9; border-radius:9px; font-size:12px; font-weight:600;
+}
+.goal-example:hover { background:#ffe5d4 }
+.mode-lock { display:block; padding:8px 10px 6px; border-top:1px solid var(--line); margin-top:5px }
+.goal-notice { display:flex; align-items:flex-start; gap:7px; color:#6f594a; font-size:12px; line-height:1.55; margin:0 2px 12px }
+.goal-notice svg { color:var(--orange); margin-top:2px }
+.goal-notice strong { color:#9c441b }
+.goal-paused>div { display:flex; justify-content:space-between; margin-top:10px }
+.goal-paused .primary { height:34px; font-size:13px }
+.chat-bottom:has(.goal-notice,.goal-paused) { max-height:58dvh; overflow:auto; scrollbar-width:thin }
 .mode-option { padding:11px 9px; gap:9px; width:100%; justify-content:flex-start }
 .mode-option small { display:block; font-weight:450; margin-top:2px }
 .option-check { color:var(--orange); margin-left:auto }

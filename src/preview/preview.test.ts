@@ -37,6 +37,14 @@ test('isolated preview injects the bridge before app code and neutralizes linked
   assert.ok(output.includes('const sample = "<\\/script>";'))
 })
 
+test('a link without an href and SVG script links do not consume implicit styles or scripts', () => {
+  const output = renderDocument({ ...files, 'index.html':
+    '<link rel="stylesheet"><svg><script href="discard.js"></script></svg><p>Ready</p>' })
+  assert.doesNotMatch(output, /discard\.js|<link/)
+  assert.ok(output.includes('<style>' + files['styles.css'] + '</style></head>'))
+  assert.ok(output.includes('<p>Ready</p><script>' + files['app.js'] + '</script>'))
+})
+
 test('active preview is opaque; thumbnail sandbox has no script capability or storage bridge', () => {
   const render = (thumbnail: boolean) => renderToStaticMarkup(createElement(Preview, {
     files, projectId: 'preview', thumbnail,
@@ -80,6 +88,31 @@ test('export contains standalone app and original files, never caller-controlled
   assert.equal(await zip.file('source/index.html')?.async('string'), files['index.html'])
   assert.equal(await zip.file('source/app.js')?.async('string'), files['app.js'])
   assert.ok(!Object.keys(zip.files).some(key => key.includes('outside.txt')))
+})
+
+test('unsupported projects and legacy framesets cannot become blank previews or partial archives', async () => {
+  for (const [invalid, reason] of [
+    [{ 'src/ignored.tsx': 'missing entry' }, /不支持此项目格式/],
+    [{ 'index.html': '<frameset></frameset>' }, /需要标准 HTML 文档/],
+  ] as const) {
+    const markup = renderToStaticMarkup(createElement(Preview, { files: invalid, projectId: 'invalid' }))
+    assert.match(markup, /role="alert"/)
+    assert.match(markup, reason)
+    assert.doesNotMatch(markup, /<iframe/)
+    await assert.rejects(projectArchive(invalid), reason)
+  }
+})
+
+test('single-file export needs no optional sources and strips inert external dependencies', async () => {
+  const html = '<head><link rel="icon"><script src="unused.js"></script></head>' +
+    '<main>offline</main><embed src="unused"><object data="unused"></object>'
+  const blob = await projectArchive({ 'index.html': html })
+  const zip = await JSZip.loadAsync(await blob.arrayBuffer())
+  assert.deepEqual(Object.keys(zip.files).filter(name => !zip.files[name].dir).sort(), ['index.html', 'source/index.html'])
+  const offline = await zip.file('index.html')!.async('string')
+  assert.match(offline, /<main>offline<\/main>/)
+  assert.doesNotMatch(offline, /unused|<link/)
+  assert.equal(await zip.file('source/index.html')!.async('string'), html)
 })
 
 test('storage shim preserves strings, enforces quota and cannot close its enclosing tag', () => {
@@ -126,16 +159,41 @@ test('storage events are bound to the exact frame, token, opaque origin and proj
       send({ ...event, data: { ...msg, data } })
     }
     send({ ...event, data: { ...msg, token: 'stale' } })
+    send({ ...event, data: { ...msg, kind: 'error', data: 123 } })
+    send({ ...event, data: { ...msg, kind: 'unknown' } })
+    assert.equal(error, '')
     assert.equal(fake.size, 0)
+    fake.set(storageKey('a'), '[["broken"]]')
+    assert.equal(readSnapshot('a'), '[]')
     send(event)
     assert.equal(readSnapshot('a'), snapshot)
     assert.equal(readSnapshot('b'), '[]')
     send({ ...event, data: { ...msg, kind: 'error', data: 'app failed' } })
     assert.equal(error, 'app failed')
+    send({ ...event, data: { ...msg, kind: 'error', data: 'x'.repeat(1000) + 'private details' } })
+    assert.equal(error, 'x'.repeat(1000))
     removeProjectStorage('a')
     assert.equal(fake.has(storageKey('a')), false)
   } finally {
     if (old) Object.defineProperty(globalThis, 'localStorage', old)
     else Reflect.deleteProperty(globalThis, 'localStorage')
   }
+})
+
+test('private browsing falls back to empty storage and reports a safe save failure', t => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  t.after(() => {
+    if (old) Object.defineProperty(globalThis, 'localStorage', old)
+    else Reflect.deleteProperty(globalThis, 'localStorage')
+  })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true, get() { throw new Error('private details') },
+  })
+  const frame = {} as Window
+  const event = { source: frame, origin: 'null', data: { token: 't', kind: 'save', data: '[]' } }
+  const messages: string[] = []
+  assert.equal(readSnapshot('blocked'), '[]')
+  receiveFrame(event as MessageEvent, frame, 't', 'blocked', message => messages.push(message))
+  assert.deepEqual(messages, ['浏览器存储不可用，本次预览数据无法保存。'])
+  assert.doesNotThrow(() => removeProjectStorage('blocked'))
 })

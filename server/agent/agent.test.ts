@@ -273,6 +273,20 @@ test('bounded multi-file reads expose continuation offsets, missing files and ex
     [{ path: 'styles.css', source: 'target' }])
 })
 
+test('bad tool arguments and edits to nonexistent files return repairable errors without modifying the workspace', async () => {
+  const fixture = script(
+    batch(call('read_files', { paths: ['other.txt'] })),
+    batch(call('save_project', { ...save, changes: [] })),
+    batch(call('save_project', { ...save, changes: [{ path: 'app.js', find: 'missing', content: 'new' }] })),
+    complete,
+  )
+  const result = await generate(input, fixture.emit, fixture)
+  assert.deepEqual(result.files, files)
+  assert.match(fixture.requests[1].messages.at(-1)!.content, /known paths/)
+  assert.match(fixture.requests[2].messages.at(-1)!.content, /1 to 32 changes/)
+  assert.match(fixture.requests[3].messages.at(-1)!.content, /exactly one literal/)
+})
+
 test('ambiguous replacements reject all edits, and dollar patterns remain literal in unique replacements', async () => {
   const css = { path: 'styles.css', find: 'green', content: 'red' }
   const change = { path: 'index.html', find: 'Header', content: '$& $$ $1' }

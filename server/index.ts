@@ -6,7 +6,8 @@ import {RunLimits} from './http/limits.js'
 import {Snapshots} from './http/shares.js'
 import {providerRegistry} from './providers.js'
 
-if (existsSync('.env')) process.loadEnvFile('.env')
+// Bun loads .env at startup and may not expose Node's loadEnvFile API.
+if (existsSync('.env')) process.loadEnvFile?.('.env')
 const env = process.env
 const plugins=catalog(env.ENABLED_PLUGINS)
 const number = (name:string, fallback:number) => {

@@ -161,6 +161,28 @@ test('Responses pre-abort does not start a request', async () => {
   })
 })
 
+test('Responses does not attach stale encrypted reasoning when the same call ID has revised arguments', async () => {
+  const item = call('inspect', 'read_files', '{"paths":["index.html"]}')
+  const opaque = { type: 'reasoning', id: 'rs_hidden', encrypted_content: 'private-reasoning' }
+  const text = { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Read' }] }
+  await mock([sse([completed([opaque, text, item])]), sse([completed([])])], async requests => {
+    const provider = responsesProvider(config)
+    const result = await provider.complete(input)
+    const args = '{"paths":["app.js"]}'
+    result.calls[0].function.arguments = args
+    await provider.complete({ ...input, messages: [
+      ...input.messages,
+      { role: 'assistant', content: result.text, tool_calls: result.calls },
+      { role: 'tool', tool_call_id: item.call_id, content: 'app.js' },
+    ] })
+    assert.deepEqual(requests[1].input, [...input.messages,
+      { role: 'assistant', content: 'Read' },
+      { type: 'function_call', call_id: item.call_id, name: item.name, arguments: args },
+      { type: 'function_call_output', call_id: item.call_id, output: 'app.js' },
+    ])
+  })
+})
+
 test('Responses maps user images to native input_image blocks only on the owning request', async () => {
   const images = ['data:image/jpeg;base64,QQ==', 'data:image/png;base64,Qg==']
   await mock([sse([completed([])])], async requests => {
@@ -201,6 +223,8 @@ test('Responses failures, malformed batches and interrupted streams are typed an
     [new Response('private', { status: 429 }), 'provider'],
     [new Response('No tool output found for function call private', { status: 400 }), 'history'],
     [sse([{ type: 'response.failed', response: { error: { message: 'private' } } }]), 'stream'],
+    [sse([{ type: 'response.cancelled' }]), 'stream'],
+    [sse([{ type: 'response.completed', response: { error: { message: 'private' }, output: [a] } }]), 'stream'],
     [sse([{ type: 'error', message: 'private' }]), 'stream'],
     [sse([{ type: 'response.incomplete', response: { incomplete_details: { reason: 'content_filter' } } }]), 'stream'],
     [sse([{ type: 'response.output_item.done', output_index: 0, item: a }]), 'stream'],

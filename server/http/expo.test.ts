@@ -48,6 +48,25 @@ test('a placeholder default export is not a renderable TSX screen',()=>{
   assert.throws(()=>compileApp("import React from 'react'; export default <p>not a component</p>"))
 })
 
+test('TSX strips type-only imports but checks aliased runtime imports before preview',()=>{
+  const typed=app
+    .replace("import React from 'react'", "import * as React from 'react'; import type { ReactNode } from 'react'")
+    .replace('import {Button}', 'import {Button, type ButtonProps}')
+    .replace('App(){', 'App():ReactNode{ const p:ButtonProps={};')
+    .replace('<Button>', '<Button {...p}>')
+  const compiled=compileApp(typed)
+  assert.match(compiled,/\.createElement/)
+  assert.doesNotMatch(compiled,/ReactNode|ButtonProps/)
+  for(const source of [
+    app.replace('{Button}', 'Button'),
+    app.replace('{Plus}', '{NotInstalled as Plus}'),
+    app.replace('import React', 'import type React'),
+    app+'\nexport {Button} from "@/components/ui/button"',
+    app+'\nimport icon = require("lucide-react")',
+    app.replace('<Plus/>', '<iframe/>'),
+  ]) assert.throws(()=>compileApp(source))
+})
+
 test('gateway accepts explicit TSX targets and rejects cross-format revisions before quota',async t=>{
   const server=studioServer({providers:providerRegistry({DEEPSEEK_API_KEY:'fixture'}),trustProxy:false,timeout:1500,
     limits:new RunLimits({concurrent:1,hourly:2,daily:2})},async input=>({

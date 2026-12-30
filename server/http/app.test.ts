@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
+import {connect} from 'node:net'
+import {mkdir,mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {studioServer} from './app.js'
 import {providerRegistry} from '../providers.js'
 import {RunLimits} from './limits.js'
@@ -65,9 +69,26 @@ test('gateway validates inputs before reserving; response events are ordered and
     providers:[{id:'deepseek',model:'test',protocol:'chat',label:'DeepSeek'}]})
   assert.equal((await fetch(url+'/.env')).status,404)
   assert.equal((await post({prompt:'test'},'https://unknown.example')).status,403)
-  for(const body of [{prompt:''},{prompt:'x'.repeat(4001)},{prompt:'x',files:{'bad.txt':'abc'}},{prompt:'x',files:{'app.js':2}}]) {
-    assert.equal((await post(body)).status,400)
+  for(const body of [{prompt:''},{prompt:'x'.repeat(4001)},{prompt:'x',files:{'bad.txt':'abc'}},{prompt:'x',files:{'app.js':2}},
+    {prompt:'x',state:'中'.repeat(180000)}]) {
+    const invalid=await post(body)
+    assert.equal(invalid.status,400)
+    assert.ok((await invalid.json()).message)
   }
+  // The declared size alone must be sufficient: no waiting for a slow upload.
+  const upload=connect(address.port,'127.0.0.1')
+  try {
+    let response=''
+    upload.on('data',data=>{
+      response+=data
+      if(response.includes('\r\n\r\n')) upload.emit('headers')
+    })
+    upload.write(['POST /api/generate HTTP/1.1','Host: 127.0.0.1','Origin: '+origin,
+      'Content-Type: application/json','Connection: keep-alive','Content-Length: '+(2*1024*1024+1),'','{'].join('\r\n'))
+    await once(upload,'headers',{signal:AbortSignal.timeout(2000)})
+    assert.match(response,/^HTTP\/1\.1 400/)
+    assert.match(response,/connection: close/i)
+  } finally { upload.destroy() }
   const lines = (await (await post({prompt:'ok'})).text()).trim().split('\n').map(s=>JSON.parse(s))
   assert.deepEqual(lines.map(r=>r.type),['status','plan','done'])
   assert.equal(lines.at(-1).result.reply,'ok')
@@ -78,4 +99,33 @@ test('gateway validates inputs before reserving; response events are ordered and
   assert.match(limited,/truncated/)
   assert.match(limited,/上限/)
   assert.equal((await post({prompt:'ok'})).status,429)
+})
+
+test('a failed quota commit starts no generation, consumes no lease and recovers after storage is restored',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'atoms-ledger-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const file=join(dir,'ledger.json')
+  const limits=new RunLimits({concurrent:1,hourly:1,daily:1,file})
+  const providers=providerRegistry({DEEPSEEK_API_KEY:'fixture'})
+  let calls=0
+  const server=studioServer({providers,limits,timeout:1000,trustProxy:false},async()=>{
+    calls++
+    return {files:{},reply:'ready',state:null}
+  })
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close()})
+  const address=server.address()
+  assert.ok(address && typeof address==='object')
+  const post=()=>fetch('http://127.0.0.1:'+address.port+'/api/generate',{method:'POST',
+    headers:{'content-type':'application/json'},body:JSON.stringify({prompt:'private-request'})})
+  await mkdir(file+'.tmp')
+  const error=await post()
+  assert.equal(error.status,500)
+  assert.doesNotMatch(await error.text(),/private-request|ledger|fixture/)
+  assert.equal(calls,0)
+  await rm(file+'.tmp',{recursive:true})
+  assert.match(await (await post()).text(),/"type":"done"/)
+  assert.equal((await post()).status,429)
+  assert.equal(calls,1)
 })

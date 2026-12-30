@@ -1,6 +1,7 @@
-import type { AgentEvent, Attachment, Files, Target } from '../shared'
+import type { AgentEvent, Attachment, Files, Target, Mode, GoalProgress } from '../shared'
 export type {AgentEvent, Attachment, Files}
 export interface Version {
+  goal?:GoalProgress
   id:string
   attachmentNames?:string[]
   createdAt:number
@@ -18,10 +19,14 @@ export interface Project {
   currentId:string
 }
 export interface AppProps {
-  mode:'build'|'plan'
+  mode:Mode
   target:Target
   setTarget:(target:Target)=>void
-  setMode:(mode:'build'|'plan')=>void
+  setMode:(mode:Mode)=>void
+  pausedGoal?:GoalProgress
+  resumeGoal:()=>void
+  discardGoal:()=>void
+  confirmGoal:(versionId:string,index:number)=>void
   defaultProvider:string
   proposal?:string
   reviewing:boolean
@@ -43,7 +48,7 @@ export interface AppProps {
   current: Version | null
   draft: string
   setDraft: (value:string)=>void
-  run: {prompt:string; events:AgentEvent[]; text:string; attachmentNames?:string[]} | null // streamed delta merged into text, not included in events
+  run: {prompt:string; events:AgentEvent[]; text:string; attachmentNames?:string[]; goal?:GoalProgress} | null // streamed delta merged into text, not included in events
   error:string | null
   model:string
   home:()=>void

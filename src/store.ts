@@ -1,9 +1,12 @@
 import type {Attachment,Project} from './contract'
 import type {OwnerLink} from './share'
+import type {AgentEvent,Mode,Target} from '../shared'
+import type {GoalDraft} from './goal/run'
 
 export type Entry = Project & {
   pending?:string; pendingAttachments?:Attachment[]; runId?:string; runProviderId?:string
-  runMode?:'build'|'plan'; proposal?:string; target?:import('../shared').Target
+  runMode?:Mode; proposal?:string; target?:Target
+  goalJob?:GoalDraft & {events:AgentEvent[];paused?:boolean}
   links?:OwnerLink[]; renamed?:boolean
 }
 

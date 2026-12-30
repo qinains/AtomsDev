@@ -1,4 +1,4 @@
-import { CodeXml, Globe2, LayoutTemplate, Palette, PanelsTopLeft, Paperclip, SlidersHorizontal, Smartphone, Target } from 'lucide-react'
+import { ClipboardList, CodeXml, Globe2, Hammer, LayoutTemplate, Palette, PanelsTopLeft, Paperclip, SlidersHorizontal, Smartphone, Target } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { AppProps } from '../contract'
 
@@ -12,6 +12,15 @@ export const targetOptions: Record<AppProps['target'],{
 }
 
 export const webTargets = ['app','web','react'] as const
+export const goalLimit='最多消耗 3 次生成额度'
+export const resumeNotice='手动继续已停止的生成步骤可能再次计入额度。'
+
+export const modeOptions = {
+  build:{label:'构建',Icon:Hammer,hint:'根据需求直接生成或修改应用。'},
+  plan:{label:'计划',Icon:ClipboardList,hint:'先生成计划，编辑确认后再构建。'},
+  goal:{label:'目标',Icon:Target,hint:'自动拆解、构建和验收，失败时修复一次并复验。'+goalLimit+'。'},
+}
+export const modeIds=Object.keys(modeOptions) as AppProps['mode'][]
 
 interface PromptChoice {
   label:string
@@ -26,8 +35,7 @@ export type ComposerPlugin = {label:string; icon:LucideIcon} & (
   | {kind:'choices'; prefix:string; options:PromptChoice[]}
 )
 
-// Groups control order and separators. Prompt plugins only edit the draft;
-// generation is always explicit.
+// Groups control order and separators. Generation is always explicit.
 export const composerPlugins: ComposerPlugin[][] = [
   [
     {label:'目标',icon:Target,kind:'goal'},

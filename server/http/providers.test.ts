@@ -56,6 +56,7 @@ test('explicit profiles, same vendor different protocol, custom header env refer
 test('invalid profiles fail closed at startup; never echo a JSON fragment or secret in errors',()=>{
   for(const entry of [null, [], [chat,chat], [123], ...[
     {id:'bad id'}, {protocol:'unknown'}, {apiKeyEnv:'MISSING'}, {model:''}, {apiKey:'sensitive'},
+    {apiKeyEnv:'VITE_PUBLIC_KEY'}, {baseURL:'not a URL'}, {label:'bad\nlabel'},
     {baseURL:'http://gateway.invalid'}, {baseURL:'https://a:sensitive@gateway.invalid'},
     {baseURL:'https://gateway.invalid?key=sensitive'}, {tokenField:'other'}, {header:{'X':'wrong'}},
   ].map(p=>[{...chat,...p}])]) {

@@ -3,6 +3,7 @@ import {readFile} from 'node:fs/promises'
 import {screenIds,type AgentEvent,type AgentInput,type AgentResult} from '../../shared.js'
 import {checkSize} from '../agent/validate.js'
 import {AgentError} from '../agent/errors.js'
+import {validGoalRequest} from '../agent/goal.js'
 import type {ProviderRegistry} from '../providers.js'
 import {RunLimits} from './limits.js'
 import {validAttachments} from './attachments.js'
@@ -22,27 +23,33 @@ function json(res:ServerResponse,status:number,object:unknown) {
 }
 
 const maxBytes = 512*1024
-async function body(req:IncomingMessage,limit=maxBytes) {
-  if (Number(req.headers['content-length'])>limit) return null
+async function body(req:IncomingMessage,res:ServerResponse,limit=maxBytes) {
+  // Never reuse a connection with an unread request body or drain an unbounded upload.
+  const tooLarge=()=>{
+    res.setHeader('Connection','close')
+    return null
+  }
+  if (Number(req.headers['content-length'])>limit) return tooLarge()
   let size = 0
   const parts:Buffer[] = []
-  for await (const part of req) {
+  for await (const part of req.iterator({destroyOnReturn:false})) {
     size += part.length
-    if (size>limit) return null
+    if (size>limit) return tooLarge()
     parts.push(part)
   }
   return JSON.parse(Buffer.concat(parts).toString())
 }
-async function readInput(req:IncomingMessage) {
-  const {attachments=[],...payload} = await body(req,2*1024*1024)
+async function readInput(req:IncomingMessage,res:ServerResponse) {
+  const {attachments=[],...payload} = await body(req,res,2*1024*1024)
   if(Buffer.byteLength(JSON.stringify(payload))>maxBytes || !validAttachments(attachments)) return null
-  const {prompt,files={},state,providerId,mode='build',target='app',plan} = payload
-  if((mode!=='plan' && mode!=='build') || !['web','app',...screenIds].includes(target)) return null
-  if(plan!==undefined && (mode==='plan'||typeof plan!=='string'||!plan.trim()||plan.length>2000)) return null
+  const {prompt,files={},state,providerId,mode='build',target='app',plan,goal} = payload
+  if(!['plan','build','goal'].includes(mode) || !['web','app',...screenIds].includes(target)) return null
+  if(plan!==undefined && (mode!=='build'||typeof plan!=='string'||!plan.trim()||plan.length>2000)) return null
   if (typeof prompt!=='string' || !prompt.trim() || prompt.length>4000 ||
     !files || typeof files!=='object' || Array.isArray(files)) return null
   checkSize(files,target)
-  return {prompt:prompt.trim(),files,state,providerId,attachments,mode,target,plan}
+  if(!validGoalRequest({mode,goal,plan,files})) return null
+  return {prompt:prompt.trim(),files,state,providerId,attachments,mode,target,plan,goal}
 }
 
 function client(req:IncomingMessage,config:Config) {
@@ -68,7 +75,7 @@ async function share(req:IncomingMessage,res:ServerResponse,config:Config,id?:st
   const release=publishLimits.reserve(client(req,config))
   if(!release) return json(res,429,{message:'分享次数已达上限，请稍后重试。'})
   try {
-    const created=await store.create(await body(req).catch(()=>null))
+    const created=await store.create(await body(req,res).catch(()=>null))
     if(!created) return json(res,400,{message:'文件未通过校验或分享空间已满。'})
     return json(res,201,created)
   } finally {release()}
@@ -104,7 +111,7 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
     return subscribe(res,stream,Number(cursor))
   }
   if (req.headers['content-type']?.split(';')[0]!=='application/json') return json(res,415,{message:'需要 JSON 请求。'})
-  const input = await readInput(req).catch(()=>null)
+  const input = await readInput(req,res).catch(()=>null)
   if (!input) return json(res,400,{message:'需求或文件无效。请检查文件格式及项目大小。'})
   // Admission is synchronous after the final await: concurrent POST retries
   // with the same capability can reserve only one paid generation.

@@ -2,13 +2,13 @@
 
 ## 先验证五条产品行为
 
-| 维度 | 推荐操作 | 通过条件 |
-| --- | --- | --- |
-| 完成度 | 保持首页默认「网页」，创建番茄钟，运行、暂停、刷新，再要求新增重置 | 能实际交互，新增需求不会清空项目；失败可重试 |
-| 工程思维 | 对照同一项目上下文、V1 和 V2，恢复 V1 | 新版本恢复当时的代码与记忆，操作不删除后续版本 |
-| 用户体验 | 在窄屏打开、切换对话与预览，查看源码、下载 ZIP | 主要操作可达，桌面端切换源码不重启预览，ZIP 可独立使用 |
-| 创新与扩展 | 打开「扩展能力」，按 [开发指南](plugins.md) 在本地停用一个工具 | 界面和模型工具清单同步变化；不修改 Agent 循环即可注册新工具 |
-| 可交付性 | 发布分享，用无痕窗口打开，复制后撤销原链接 | 访客有独立的运行数据，无法改动原应用；原链接重新打开失效 |
+| 维度 | 推荐操作 | 通过条件 | 可复现证据 |
+| --- | --- | --- | --- |
+| 完成度 | 首页选「网页 → 构建 → 目标」，填入计数器示例并发送；构建中刷新 | 续接当前阶段，不重复规划；生成后点击、刷新，计数仍在 | [阶段续接](../scripts/goal.test.mjs)、[真实站点脚本](../scripts/live-goal.mjs) |
+| 工程思维 | 新增「清零」，对比工作集、V1 和 V2，再恢复 V1 | 代码与工作集恢复，历史不被覆盖；运行数据不随版本回滚 | [历史一致性](../server/agent/history.test.ts)、[多轮操作](../scripts/studio.test.mjs) |
+| 用户体验 | 320px 窄屏切换对话与预览，断网输入需求，恢复网络 | 控件可达，草稿保留且不会自动发送；加载失败可重试 | [键盘与移动端](../scripts/ux-coverage.test.mjs)、[离线草稿](../scripts/offline.test.mjs) |
+| 创新与扩展 | 对照故意加错数的候选与修复结果；按[指南](plugins.md)启停一个工具 | 同一组验收项驱动修复并复验，模型不能自报通过；插件不改主循环 | [隔离验收](../scripts/goal-checks.test.mjs)、[插件契约](../server/plugins/catalog.test.ts) |
+| 可交付性 | 导出 ZIP，分享后用新窗口复制并撤销原链接 | 归档可独立运行；副本数据独立，原链接失效 | [归档](../scripts/preview.test.mjs)、[分享与并发修改](../scripts/share.test.mjs) |
 
 ## 核对首页入口
 
@@ -31,12 +31,36 @@
 npm ci
 npx playwright install chromium --only-shell
 npm run verify
+npm run coverage
 ```
 
 `verify` 依次运行离线单元/集成测试、严格类型检查和生产构建、Chromium 端到端测试。CI 在 push 和 PR 时执行同样的三层检查。端到端脚本绑定随机本机端口，使用临时分享存储，服务端模型密钥留空。浏览器测试替换生成响应，但使用真实页面、存储、iframe、归档和分享 HTTP 服务。
 
+### 源码覆盖率
+
+目标模式交付时的本地基线：**167 项单元与集成测试 + 89 项浏览器测试**，无跳过。下表来自 Node 26 + Chromium 的同一次合并采集；每次提交以对应的 CI 报告为准。
+
+| 指标 | 已执行 / 总数 | 覆盖率 |
+| --- | ---: | ---: |
+| 行 | 2430 / 2446 | 99.34% |
+| 语句 | 3041 / 3104 | 97.97% |
+| 函数 | 648 / 658 | 98.48% |
+| 分支 | 2886 / 2992 | 96.45% |
+
+另跑 `npm run coverage`，任何测试失败或**行、语句、函数、分支任一低于 95%** 都会使检查失败。两次运行的是同一批用例，不能把数量相加。打开 `.local/coverage/index.html` 查看每个文件未命中的行和分支；机器可读结果在同目录的 `coverage-summary.json` 和 `coverage-final.json`。也可在 [CI](https://github.com/qinains/AtomsDev/actions/workflows/check.yml) 查看本次提交的 Summary 或下载 `source-coverage`（保留 14 天）。
+
+- **分母**：[采集脚本](../scripts/coverage.mjs)在临时副本对 `server/`、`shared/`、`shared.ts`、`src/` 下的 JS、TS、TSX 用 Istanbul 转译前插桩，包括未被加载的文件以及原始导入的验收驱动。按可执行语句的源码位置统计，不统计类型、声明、测试、构建与运维脚本、导出模板、依赖、样式或模型动态生成的代码。字符串中动态执行的脚本不会产生独立的源码计数。
+- **合并**：[测试钩子](../scripts/coverage-hook.mjs)收集 Node 子进程和 Chromium 文档及 iframe 的执行计数。每个文档只合并最后一次快照；Vite 构建过程不计入。插桩副本结束即清理，不替换正常构建目录，不发布到线上。
+- **解释**：这是工作室实现的测试覆盖率，不是生成应用的业务覆盖率，也不是生成成功率。共享的同一行代码即使只走了一条路径也可能记为已覆盖，所以分支单独设门槛。
+
+### 回归矩阵
+
 | 位置 | 主要断言 |
 | --- | --- |
+| [目标调度](../src/goal/run.test.ts)、[目标网关](../server/http/goal.test.ts)、[目标 Agent](../server/agent/goal.test.ts) | 损坏的检查点、虚假通过、越权写入、修复缺少依据、人工项撤销、重试上限 |
+| [目标全流程](../scripts/goal.test.mjs)、[验收驱动](../scripts/goal-checks.test.mjs)、[报告](../scripts/goal-ui.test.mjs) | 首版点击后错误地变为 2，真实 iframe 验收失败，修复成 1 后复验；再次失败明确标注，限流暂停不循环，检查期间刷新不重新生成 |
+| [服务入口](../server/http/startup.test.ts)、[HTTP](../server/http/app.test.ts) | 临时配置启动服务、流式回环模型、配额与日志、超限上传及连接处理 |
+| [媒体与预览异常](../scripts/media-coverage.test.mjs) | Office 恰好达到字数上限、共享单元格引用缺失、文档损坏及预览模块加载失败 |
 | [Agent](../server/agent/agent.test.ts) | 工具选择、增量编辑、取消、配额、异常草稿与有限重试 |
 | [历史](../server/agent/history.test.ts) | 顺序与完整批次、调用不重放、撤回未接受的编辑、原档案不可被检查点反向修改、容量边界 |
 | [Chat](../server/agent/provider.test.ts)、[Responses](../server/agent/responses.test.ts)、[Messages](../server/agent/anthropic.test.ts) | SSE 分片、UTF-8、并行调用、缓存字段、完整工具批次回放、响应损坏与断流 |
@@ -63,6 +87,8 @@ npm run verify
 真实附件验收：`node scripts/live-attachments.mjs https://atomsdev.lninl.com "DeepSeek Chat"`。每次运行消耗一次推理任务。随机生成文档标题和一张带六位数字的 JPEG，不将两项答案写进需求和文件名，校验生成页面同时呈现二者。末尾参数可改为其他已启用的识图连接名称。
 
 ## 真实推理与回归策略
+
+目标模式：`node scripts/live-goal.mjs https://atomsdev.lninl.com`。会消耗 2–3 次任务额度。使用随机标题，先检查模型是否提出可执行的点击步骤，再对右侧应用独立操作，确认 0 → 1 → 刷新仍为 1、报告保留、只写入一个版本、刷新没有新 POST。见[实测截图](goal.png)。模型输出有随机性，真实验证不能替代稳定的离线回归。
 
 真实模板验收：以下两条分别走「网页 → + → 高级设置 → React 工程」和「手机应用」，各消耗一次模型任务。使用随机标题创建计数器，验证增量点击、TSX 源码与导出的 ZIP 一致，并检查脚手架文件。只在隔离预览内执行生成物。
 

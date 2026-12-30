@@ -78,7 +78,8 @@ function* sheet(doc: Document, strings: string[]) {
       previous = position
       const type = cell.getAttribute('t')
       const value = tags(cell, 'v')[0]?.textContent ?? ''
-      yield type === 'inlineStr' ? runs(cell) : type === 's' ? strings[Number(value)] ?? '' : value
+      if (type === 's') yield /^\d+$/.test(value) ? strings[Number(value)] ?? '' : ''
+      else yield type === 'inlineStr' ? runs(cell) : value
     }
     yield '\n'
   }
@@ -110,17 +111,21 @@ async function office(file: File, ext: string) {
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
   if (!pages.length) throw new DocumentError('无法解析文档，缺少正文。')
   let text = ''
+  // Keep the buffer bounded, but don't count trailing separators as lost content.
+  function append(fragment: string) {
+    const remaining = limit - text.length
+    text += fragment.slice(0, remaining)
+    return fragment.length > remaining && /\S/.test(fragment.slice(remaining))
+  }
   for (const name of pages) {
     const doc = xml(files[name])
     if (ext === 'xlsx') {
       for (const fragment of sheet(doc, strings)) {
-        text += fragment
-        if (text.length > limit) return { text, truncated: true }
+        if (append(fragment)) return { text, truncated: true }
       }
     } else {
       for (const paragraph of tags(doc, 'p')) {
-        text += runs(paragraph) + '\n'
-        if (text.length > limit) return { text, truncated: true }
+        if (append(runs(paragraph) + '\n')) return { text, truncated: true }
       }
     }
   }

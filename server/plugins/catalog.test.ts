@@ -32,8 +32,10 @@ test('third-party tool registers once and implementation details never enter man
 
 test('structure plugin gives bounded markup only; no script body or input values',async()=>{
   const plugin=catalog().tools.find(t=>t.name==='inspect_structure')!
-  const files={'index.html':'<h1 id="page">Welcome</h1><input value="private"><button onclick="private()">Go</button><script>private()</script>'+'<button>Next</button>'.repeat(200)}
-  const result=await plugin.run({},{files,emit:()=>{},signal:new AbortController().signal,history:new WorkingHistory(undefined,()=>{})})
+  const files={'index.html':'<h1 id="page">Welcome</h1><input value="private"><textarea>private</textarea><button onclick="private()">Go</button><script>private()</script>'+'<button>Next</button>'.repeat(200)}
+  const workspace={emit:()=>{},signal:new AbortController().signal,history:new WorkingHistory(undefined,()=>{})}
+  assert.deepEqual(JSON.parse(await plugin.run({},{...workspace,files:{}})),{elements:[],truncated:false})
+  const result=await plugin.run({},{files,...workspace})
   assert.match(result,/page/)
   assert.match(result,/Welcome/)
   assert.match(result,/Go/)

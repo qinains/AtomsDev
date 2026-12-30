@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowUp, BrainCircuit, ChevronDown, ClipboardList, Globe2, Hammer, Layers3, Plus, RotateCcw, Smartphone, Square, WifiOff, X } from 'lucide-react'
+import { ArrowUp, BrainCircuit, ChevronDown, Globe2, Layers3, MousePointerClick, Play, Plus, RotateCcw, Smartphone, Square, Target, WifiOff, X } from 'lucide-react'
 import type { AppProps } from '../contract'
 import { PlanReview } from '../PlanReview'
 import { ComposerMenu, type MenuAnchor } from './ComposerMenu'
-import { targetOptions } from './composerPlugins'
+import { goalLimit, modeOptions, resumeNotice, targetOptions } from './composerPlugins'
 import { useAttachments } from './Attachments'
 
 export function when(timestamp: number) {
@@ -39,11 +39,11 @@ function useTabDraft({project,draft,setDraft,run}:AppProps) {
   },[key,draft,setDraft,Boolean(run)])
 }
 
-function Problem({app,ready,retry}: {app: AppProps; ready:boolean; retry:()=>void}) {
+function Problem({app,ready,retry}: {app: AppProps; ready?:boolean; retry?:()=>void}) {
   if (!app.error) return null
   return <div className="problem" role="alert">
     <span>{app.error}</span>
-    {app.project && !app.run && app.draft.trim() && <button className="text-button" disabled={!ready} onClick={retry}><RotateCcw size={14}/>重试</button>}
+    {app.project && !app.run && retry && app.draft.trim() && <button className="text-button" disabled={!ready} onClick={retry}><RotateCcw size={14}/>重试</button>}
     <button className="icon" title="关闭提示" onClick={app.dismissError}><X/></button>
   </div>
 }
@@ -53,6 +53,8 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
   useTabDraft(app)
   const [menu,open]=useState<MenuAnchor|null>(null)
   const planning=app.mode==='plan'
+  const goal=app.mode==='goal'
+  const mode=modeOptions[app.mode]
   const target=targetOptions[app.target]??targetOptions.app
   const phone=app.target==='expo'
   const previousWeb=useRef<Exclude<AppProps['target'],'expo'>>('app')
@@ -60,9 +62,22 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
   const label=profiles.length>1 ? profiles.find(provider=>provider.id===app.providerId)?.label : model
   const online=useSyncExternalStore(networkStatus,()=>navigator.onLine)
   const attachments=useAttachments(app)
+  if(app.pausedGoal && !run) return <>
+    <div className="composer compact goal-paused">
+      <textarea id="idea" aria-label="暂停的目标" readOnly value={draft} rows={2}/>
+      <small>{online?resumeNotice:'已离线，联网后可继续。'}放弃后可编辑原需求。</small>
+      <div>
+        <button type="button" className="text-button" onClick={app.discardGoal}>放弃目标</button>
+        <button type="button" className="primary" onClick={app.resumeGoal} disabled={!online}><Play size={14}/>继续目标</button>
+      </div>
+    </div>
+    <Problem app={app}/>
+  </>
   const ready=online && !run && !attachments.blocked && draft.trim().length>0 && draft.length<=4000
   const send = () => {
-    if (ready) submit(draft.trim())
+    if (!ready) return
+    if (app.proposal) app.review(true)
+    else submit(draft.trim())
   }
   const last = (run?.events || current?.events)?.findLast(e=>e.type==='usage')
   return <>
@@ -70,14 +85,23 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
     <form className={'composer'+(project?' compact':'')} {...attachments.handlers} onSubmit={e=>{e.preventDefault(); send()}}>
       <textarea id="idea" aria-label={project?'修改需求':'应用需求'} rows={3}
         maxLength={4000} value={draft} onChange={e=>setDraft(e.target.value)}
-        placeholder={planning?'描述目标和约束，先生成计划…':current?'描述你想要的修改…':target.hint}
+        placeholder={goal?'描述目标和期望的结果，例如点击保存后能看到新任务…':planning?'描述目标和约束，先生成计划…':current?'描述你想要的修改…':target.hint}
+        aria-describedby={goal && !run?'goal-notice':undefined}
         onKeyDown={e=>{
           if (e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode!==229) {
             e.preventDefault()
             send()
           }
         }}/>
+      {!project && goal && !run && !draft &&
+        <button type="button" className="goal-example" onClick={()=>{
+          setDraft('做一个计数器，初始显示 0，点击「+1」后显示 1，'+(phone?'点击「清零」后回到 0。':'刷新页面后仍显示 1。'))
+          document.getElementById('idea')?.focus()
+        }}><MousePointerClick size={15}/>填入示例：点击计数器</button>}
       {attachments.tray}
+      {goal && !run && <div id="goal-notice" className="goal-notice" role="note">
+        <Target size={15}/><span><strong>{goalLimit}</strong> · 拆解验收项、构建，在隔离浏览器自动验收。失败时修复一次并复验，无法判断的项目标为待确认。{resumeNotice}</span>
+      </div>}
       {!project && !phone && app.target!=='app' &&
         <button type="button" className="stack-caption" title="恢复通用网页" aria-label={'移除'+target.label+'，恢复通用网页'}
           onClick={()=>app.setTarget('app')}><span>{target.label}</span><X size={13}/></button>}
@@ -107,7 +131,7 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
         <button type="button" className="mode-trigger" title="选择模式" aria-label="选择模式"
           aria-haspopup="dialog" aria-expanded={menu?.kind==='mode'} disabled={Boolean(run)}
           onClick={e=>open({kind:'mode',button:e.currentTarget})}>
-          {planning?<ClipboardList size={16}/>:<Hammer size={16}/>}{planning?'计划':'构建'}<ChevronDown size={14}/>
+          <mode.Icon size={16}/>{mode.label}<ChevronDown size={14}/>
         </button>
         {run ? <button key="stop" className="primary stop" type="button" onClick={e=>{ e.preventDefault(); app.stop() }} title="停止生成" aria-label="停止生成"><Square size={14} fill="currentColor"/></button>
           : <button type="submit" className="primary send" title="发送需求" aria-label="发送需求" disabled={!ready}>

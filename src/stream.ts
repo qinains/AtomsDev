@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentResult, Attachment, Target } from '../shared'
+import type { AgentEvent, AgentInput, AgentResult, Attachment, Target, Mode } from '../shared'
 import type { Version } from './contract'
 
 type Packet = AgentEvent | {type:'done'; result:AgentResult} | {type:'error'; message:string}
@@ -24,10 +24,10 @@ function delay(ms:number,signal:AbortSignal) {
 
 interface RunOptions {
   id:string; resume:boolean; providerId?:string; attachments?:Attachment[]
-  mode?:'build'|'plan'; target?:Target; plan?:string
+  mode?:Mode; target?:Target; plan?:string; goal?:AgentInput['goal']
 }
 
-export async function generate(prompt:string, base:Version|null, signal:AbortSignal,
+export async function generate(prompt:string, base:Pick<Version,'files'|'state'>|null, signal:AbortSignal,
   notify:(e:AgentEvent)=>void, {id,resume,...options}:RunOptions):Promise<AgentResult> {
   const identity={'X-Run-Id':id}
   const cancel=()=>{

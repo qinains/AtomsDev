@@ -25,6 +25,19 @@ test('UTF-16 Excel exports with BOM and UTF-8 markdown are decoded before trunca
   })
 })
 
+test('legacy Chinese exports and a partial UTF-8 character at the read boundary stay readable', async () => {
+  for (const payload of [Buffer.from('\ufeff中文', 'utf16le').swap16(), Buffer.from('d6d0cec4', 'hex')]) {
+    assert.deepEqual(await readDocument(new File([payload], 'notes.csv')), {
+      kind: 'text', name: 'notes.csv', text: '中文',
+    })
+  }
+  const large = new File(['简'.repeat(22_000)], 'large.txt')
+  assert.deepEqual(await readDocument(large), {
+    kind: 'text', name: 'large.txt', text: '简'.repeat(12_000), truncated: true,
+  })
+  await assert.rejects(readDocument(new File([Uint8Array.of(255)], 'broken.txt')), /损坏/)
+})
+
 test('unsupported, empty, binary and oversized inputs fail with actionable messages', async () => {
   await assert.rejects(readDocument(new File(['abc'], 'data.doc')), /不支持/)
   await assert.rejects(readDocument(new File(['  \n'], 'blank.txt')), /文本/)
@@ -38,4 +51,16 @@ test('invalid archives and excessive XML inflation fail before DOM parsing', asy
   await assert.rejects(readDocument(new File([new Uint8Array(zip)], 'big.docx')), /解压|过大/)
   const dtd = zipSync({ 'word/document.xml': new TextEncoder().encode('<!DOCTYPE doc><doc/>') })
   await assert.rejects(readDocument(new File([new Uint8Array(dtd)], 'bad.docx')), /解析/)
+})
+
+test('only relevant office parts count against the expanded budget, all members count against the file limit', async () => {
+  const file = (zip: Uint8Array) => new File([new Uint8Array(zip)], 'deck.pptx')
+  const page = new Uint8Array(4 * 1024 ** 2 + 1)
+  await assert.rejects(readDocument(file(zipSync({
+    'ppt/slides/slide1.xml': page, 'ppt/slides/slide2.xml': page, 'ppt/slides/slide3.xml': page,
+  }))), /解压后过大/)
+  const empty = new Uint8Array()
+  const ignored = Object.fromEntries(Array.from({ length: 4096 }, (_, i) => ['media/' + i, empty]))
+  await assert.rejects(readDocument(file(zipSync(ignored, { level: 0 }))), /缺少正文/)
+  await assert.rejects(readDocument(file(zipSync({ ...ignored, extra: empty }, { level: 0 }))), /数量过多/)
 })

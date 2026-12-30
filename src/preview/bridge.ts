@@ -3,7 +3,7 @@
 export const storageLimit = 128 * 1024
 export const storageKey = (id: string) => 'atomsdev:preview:v1:' + id
 
-function validSnapshot(data: string): boolean {
+export function validSnapshot(data: string): boolean {
   if (data.length > storageLimit) return false
   try {
     const entries: unknown = JSON.parse(data)
@@ -42,10 +42,19 @@ export function receiveFrame(
 
 // Keep this independent of the host bundler. Inject only escaped JSON literals,
 // never a raw storage value (which can itself contain a closing script tag).
-export function bootstrap(token: string, snapshot: string) {
+export function bootstrap(token: string, snapshot: string, driver?: string) {
   const args = JSON.stringify([token, snapshot, storageLimit]).replace(/</g, '\\u003c')
+  // Only the bundled goal driver uses a private port. No raw runtime errors or
+  // generated app storage are broadcast to studio listeners during checks.
+  const transport = driver ? `
+    const { port1, port2 } = new MessageChannel()
+    const post = port1.postMessage.bind(port1)
+    parent.postMessage({ token, kind: 'goal' }, '*', [port2])
+    ;(${driver})(port1, post)
+    const send = (kind, data) => post(kind === 'save' ? {kind, data} : {kind: 'error'})
+  ` : "const send = (kind, data) => parent.postMessage({token, kind, data}, '*')"
   return `(([token, saved, limit]) => {
-    const send = (kind, data) => parent.postMessage({token, kind, data}, '*')
+    ${transport}
     const report = value => send('error', String(value).slice(0, 1000))
     window.addEventListener('error', event => report(event.message + ' (line ' + event.lineno + ')'))
     window.addEventListener('unhandledrejection', event => report(event.reason))

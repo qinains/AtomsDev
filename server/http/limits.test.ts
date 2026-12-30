@@ -31,6 +31,18 @@ test('IPv6 addresses in one /64 share a client budget',()=>{
   release()
 })
 
+test('compressed IPv6 leases remain counted until each concurrent job releases its own slot',()=>{
+  const limits=new RunLimits({...options,perClient:2,minute:4})
+  const first=limits.reserve('::1')!
+  const second=limits.reserve('0:0:0:0:0:0:0:2')!
+  first()
+  first()
+  assert.ok(limits.reserve('::3'))
+  assert.equal(limits.reserve('::4'),null)
+  second()
+  assert.ok(limits.reserve('::4'))
+})
+
 test('restart retains rolling quota but no active leases, and no plain client address is saved',t=>{
   const dir=mkdtempSync(join(tmpdir(),'atoms-rate-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -45,4 +57,6 @@ test('restart retains rolling quota but no active leases, and no plain client ad
   assert.ok(new RunLimits(config).reserve('b',86401000))
   writeFileSync(file,'bad')
   assert.throws(()=>new RunLimits(config))
+  writeFileSync(file,JSON.stringify([{at:123,key:'not-a-digest'}]))
+  assert.throws(()=>new RunLimits(config),/Invalid quota ledger/)
 })

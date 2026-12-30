@@ -1,4 +1,4 @@
-import type { Files } from '../../shared.js'
+import type { Files, GoalCheck } from '../../shared.js'
 import type { WorkingHistory } from './history.js'
 import { parsePlan, type Definition, type Emit } from './provider.js'
 import { checkSize, pathsFor, validate } from './validate.js'
@@ -9,6 +9,7 @@ export interface Workspace {
   emit: Emit
   signal: AbortSignal
   reply?: string
+  checks?: GoalCheck[]
 }
 
 export interface ToolPlugin extends Definition {

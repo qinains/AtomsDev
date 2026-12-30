@@ -126,6 +126,24 @@ test('truncated JSON is reported to the host without pretending the tool call is
   assert.equal(result.tokens, 2000)
 })
 
+test('Messages accepts gateways with initial tool inputs and no cache counters, but never permits untyped events', async t => {
+  const events: AgentEvent[] = []
+  let response = sse(
+    { type: 'message_start', message: { usage: { input_tokens: 7 } } },
+    open(0, { type: 'text' }), delta(0, { type: 'text_delta', text: 'Read' }), close(0),
+    open(1, { ...tool('a'), input: { file: 'app.js' } }), close(1),
+    open(2, { type: 'tool_use', id: 'b', name: 'inspect' }), close(2),
+    finish('tool_use'), stop,
+  )
+  fake(t, async () => response)
+  const turn = await provider.complete({ ...request, emit: event => events.push(event) })
+  assert.equal(turn.text, 'Read')
+  assert.deepEqual(turn.calls.map(c => JSON.parse(c.function.arguments)), [{ file: 'app.js' }, {}])
+  assert.deepEqual(events.at(-1), { type: 'usage', input: 7, output: 20, cached: undefined })
+  response = new Response('data: {"message":"invalid"}\n\n')
+  await assert.rejects(provider.complete(request), e => e instanceof AgentError && e.code === 'malformed')
+})
+
 test('incomplete streams, refusals and overloaded errors fail closed without leaking provider text', async t => {
   let response: Response
   fake(t, async () => response)
@@ -165,6 +183,42 @@ test('pre-aborted requests never perform transport work', async t => {
   fake(t, async () => assert.fail('Unexpected provider request'))
   const reason = new Error('test cancellation')
   await assert.rejects(provider.complete({ ...request, signal: AbortSignal.abort(reason) }), e => e === reason)
+})
+
+test('Messages rejects invalid replay arguments and non-inline image sources before transmission', async t => {
+  let requests = 0
+  fake(t, async () => { requests++; return sse(start, finish('end_turn'), stop) })
+  const messages: Message[] = [
+    { role: 'user', content: 'Use this', images: ['https://fixture.invalid/private'] },
+    ...['{"private":', 'null', '[]'].map(args => ({
+      role: 'assistant' as const, content: '', tool_calls: [
+        { type: 'function' as const, id: 'tool', function: { name: 'read_files', arguments: args } },
+      ],
+    })),
+  ]
+  for (const row of messages) {
+    await assert.rejects(provider.complete({ ...request, messages: [row] }),
+      e => e instanceof AgentError && e.code === 'malformed' && !e.message.includes('private'))
+  }
+  assert.equal(requests, 0)
+})
+
+test('Messages never treats broken block boundaries or mismatched private deltas as application text', async t => {
+  let body: Response
+  fake(t, async () => body)
+  const text = open(0, { type: 'text', text: '' })
+  const secret = { type: 'thinking_delta', thinking: 'private' }
+  const events: AgentEvent[] = []
+  for (const parts of [
+    [text], [start, start], [start, text, close(1)], [start, text, finish('end_turn')],
+    [start, text, delta(0, secret)], [start, open(0, { type: 'thinking' }), delta(0, { type: 'text_delta', text: 'private' })],
+    [start, open(0, { type: 'text', text: { content: 'private' } })],
+  ]) {
+    body = sse(...parts, stop)
+    await assert.rejects(provider.complete({ ...request, emit: event => events.push(event) }),
+      e => e instanceof AgentError && e.code === 'malformed')
+  }
+  assert.deepEqual(events, [])
 })
 
 test('configured user agent is passed through; only DeepSeek Flash on its own endpoint gets thinking disabled', async t => {

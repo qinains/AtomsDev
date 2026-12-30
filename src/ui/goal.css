@@ -1,0 +1,32 @@
+.goal-progress {
+  background:white; border:1px solid var(--line); border-radius:14px; padding:0 12px;
+  line-height:1.55; font-size:13px; overflow-wrap:anywhere; margin-top:12px;
+}
+.goal-heading { display:flex; align-items:center; gap:7px; padding:12px 0 }
+.goal-heading svg { color:var(--orange) }
+.goal-heading small { margin-left:auto; white-space:nowrap; font-variant-numeric:tabular-nums }
+.goal-progress>p { font-size:12px; color:#746e65; padding:0 0 11px }
+.goal-item { border-top:1px solid var(--line) }
+.goal-item:last-of-type { margin-bottom:4px }
+.goal-check summary {
+  display:grid; grid-template-columns:16px minmax(0,1fr) max-content 14px; align-items:center;
+  gap:7px; padding:11px 0; cursor:pointer; font-weight:550;
+}
+.goal-check summary::-webkit-details-marker { display:none }
+.goal-check summary span { color:var(--ink) }
+.goal-check summary svg:last-child { color:#868076 }
+.goal-check[open] summary svg:last-child { transform:rotate(180deg) }
+.goal-check .pass { color:#24754f }
+.goal-check .fail { color:#b23128 }
+.goal-check .manual { color:#9b530d }
+.goal-check .confirmed { color:#37568b }
+.goal-check .waiting { color:#757069 }
+.goal-manual { display:flex; gap:5px; align-items:center; justify-content:space-between; margin:-4px 0 9px 23px }
+.goal-manual button { font-size:12px; background:var(--soft); padding:6px 10px }
+.goal-outcome { color:inherit; font-weight:600 }
+.goal-detail { background:var(--paper); padding:10px; margin-bottom:10px; border-radius:9px; font-size:12px; color:#58534c }
+.goal-detail ol { margin:0; padding-left:19px }
+.goal-detail li+li { margin-top:4px }
+.goal-detail li,.goal-detail p { white-space:pre-wrap }
+.goal-finding { border-top:1px solid var(--line); margin-top:8px; padding-top:8px }
+.goal-finding p { margin-top:2px }

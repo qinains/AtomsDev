@@ -1,7 +1,7 @@
 import {test,type TestContext} from 'node:test'
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
-import {mkdtemp,rm,readdir} from 'node:fs/promises'
+import {mkdir,mkdtemp,rm,readdir,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {Snapshots} from './shares.js'
@@ -21,6 +21,7 @@ async function directory(t:TestContext){
 test('snapshot persists across process instances; fresh reads contain only public metadata and files',async t=>{
   const dir=await directory(t)
   const store=new Snapshots(dir)
+  assert.equal(await store.view('not-a-snapshot'),null)
   const now=Date.now()
   const link=await store.create(input,now)
   assert.ok(link)
@@ -63,6 +64,23 @@ test('parallel publication respects storage capacity; removal releases a slot',a
   assert.ok(await store.create(input))
 })
 
+test('snapshot storage recovers from interrupted writes and missing files without leaking capacity',async t=>{
+  const dir=await directory(t)
+  const store=new Snapshots(dir,1)
+  await store.clean()
+  await rm(dir,{recursive:true})
+  await assert.rejects(store.create(input),{code:'ENOENT'})
+  await mkdir(dir)
+  const link=await store.create(input)
+  assert.ok(link)
+  const path=join(dir,link.id+'.'+link.expiresAt+'.json')
+  await writeFile(path,'{"name":"incomplete')
+  assert.equal(await store.view(link.id),null)
+  await rm(path)
+  await store.clean(link.expiresAt)
+  assert.ok(await store.create(input))
+})
+
 test('invalid artifacts, blank and oversized names never write a file',async t=>{
   const dir=await directory(t)
   const store=new Snapshots(dir)
@@ -86,7 +104,24 @@ test('HTTP sharing is independent of model, owner-only revoke, all reads no-stor
   assert.ok(address && typeof address==='object')
   const url='http://127.0.0.1:'+address.port+'/api/shares'
   const options={method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(input)}
+  const generate=await fetch(new URL('/api/generate',url),options)
+  assert.equal(generate.status,503)
+  assert.equal((await generate.json()).code,'unconfigured')
+  assert.equal((await fetch(url,{headers:{origin}})).status,405)
+  assert.equal((await fetch(url,{...options,headers:{origin}})).status,415)
   assert.equal((await fetch(url,{...options,headers:{origin:'https://unexpected.example'}})).status,403)
+  const chunked=new ReadableStream({
+    start(controller){
+      controller.enqueue(new Uint8Array(512*1024))
+      controller.enqueue(new Uint8Array(1))
+      controller.close()
+    },
+  })
+  const streaming={...options,body:chunked,duplex:'half'}
+  const overLimit=await fetch(url,streaming)
+  assert.equal(overLimit.status,400)
+  assert.equal(overLimit.headers.get('connection'),'close')
+  assert.ok((await overLimit.json()).message)
   assert.equal((await fetch(url,{...options,body:'invalid'})).status,400)
   const response=await fetch(url,options)
   assert.equal(response.status,201)

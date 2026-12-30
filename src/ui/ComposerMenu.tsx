@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight, ClipboardList, Hammer } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { AppProps } from '../contract'
-import { composerPlugins, targetOptions, webTargets, type ComposerPlugin } from './composerPlugins'
+import { composerPlugins, goalLimit, modeIds, modeOptions, targetOptions, webTargets, type ComposerPlugin } from './composerPlugins'
 
 const protocolNames = {
   chat:'Chat Completions',
@@ -41,18 +41,15 @@ function Providers({app,hasImages,close}:Options) {
   </div>
 }
 
-const modes = [
-  {id:'build',label:'构建',Icon:Hammer,hint:'根据需求直接生成或修改应用。'},
-  {id:'plan',label:'计划',Icon:ClipboardList,hint:'先生成计划，编辑确认后再构建。'},
-] as const
-
 function Modes({app,close}:Options) {
-  return modes.map(({id,label,Icon,hint})=>
-    <button className="mode-option" key={id} aria-pressed={app.mode===id}
-      disabled={Boolean(app.run)} onClick={()=>{app.setMode(id); close()}}>
+  return modeIds.map(id=>{
+    const {label,Icon,hint}=modeOptions[id]
+    return <button className="mode-option" key={id} aria-pressed={app.mode===id}
+      disabled={Boolean(app.run || app.proposal && id!=='build')} onClick={()=>{app.setMode(id); close()}}>
       <Icon size={17}/><div><strong>{label}</strong><small>{hint}</small></div>
       {app.mode===id && <Check size={16} className="option-check"/>}
-    </button>)
+    </button>
+  })
 }
 
 function Plugins({app,close,chooseFile}:Options) {
@@ -74,6 +71,7 @@ function Plugins({app,close,chooseFile}:Options) {
       return
     }
     app.setDraft(value)
+    if(plugin?.kind==='goal') app.setMode('goal')
     close()
     requestAnimationFrame(()=>{
       const input=document.querySelector<HTMLTextAreaElement>('#idea')
@@ -84,7 +82,7 @@ function Plugins({app,close,chooseFile}:Options) {
   return <div ref={panel}>
     {!plugin ? composerPlugins.map((group,i)=><div className="menu-group" key={i}>
       {group.filter(item=>item.kind!=='webSettings' || (!app.project && app.target!=='expo'))
-        .map(item=><button key={item.label} disabled={item.kind==='attachment' && !chooseFile}
+        .map(item=><button key={item.label} disabled={item.kind==='attachment' && !chooseFile || item.kind==='goal' && Boolean(app.proposal)}
         onClick={()=>{
           if(item.kind==='attachment') {close();chooseFile?.()}
           else select(item)
@@ -108,6 +106,7 @@ function Plugins({app,close,chooseFile}:Options) {
       }}>
         <label>应用目标<input required value={goal} placeholder="例如：跟踪团队任务" onChange={e=>describe(e.target.value)}/></label>
         <label>验收标准<textarea required rows={2} value={criteria} placeholder="例如：按负责人筛选，刷新后仍保留" onChange={e=>specify(e.target.value)}/></label>
+        <small>加入后切换到目标模式，不会自动发送。发送后{goalLimit}。</small>
         <button className="primary dark" type="submit" disabled={!goal.trim()||!criteria.trim()}>加入需求</button>
       </form>}
       {plugin.kind==='choices' && plugin.options.map(({label,description,colors})=>
@@ -153,5 +152,6 @@ export function ComposerMenu(options:Options) {
   return <dialog ref={ref} aria-label={labels[kind]} className={'composer-menu '+kind+'-menu'}
     onCancel={close} onClick={e=>{if(e.target===ref.current) close()}}>
     {kind==='provider'?<Providers {...options}/>:kind==='mode'?<Modes {...options}/>:<Plugins {...options}/>}
+    {kind!=='provider' && options.app.proposal && <small className="mode-lock">请先查看计划，确认构建或放弃后再切换模式。</small>}
   </dialog>
 }

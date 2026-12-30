@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import {
   ArrowRight, ArrowUpRight, Boxes, Check, ChevronDown, ChevronLeft,
   CircleHelp, Clock3, CodeXml, Download, FileCode2, FolderOpen, History, Layers3, Loader,
-  MessageSquareText, PencilLine, Plus, Search, Share2, Smartphone, Trash2,
+  MessageSquareText, PencilLine, Plus, Search, Share2, Smartphone, Target, Trash2,
 } from 'lucide-react'
 import type { AgentEvent, AppProps, Project } from '../contract'
 import { Preview, downloadProject, renderers } from '../preview'
 import { DashboardArt, FocusArt, Mark, Sculpture, TravelArt } from './Art'
 import { Workspace } from './Workspace'
 import { Composer, when } from './Composer'
-import { targetOptions } from './composerPlugins'
+import { goalLimit, resumeNotice, targetOptions } from './composerPlugins'
 import { Overlay } from './Overlay'
 import { SharePanel } from './SharePanel'
 import '@fontsource-variable/manrope'
@@ -211,6 +211,9 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
       <h3><MessageSquareText/>用一句话开始</h3>
       <p>输入你想要的功能、页面和风格，或点击灵感示例填入需求。按 Enter 开始构建，Shift + Enter 换行。</p>
       <p>从「+」菜单添加目标、模板、主题或附件。也可以拖放文件或粘贴图片。最多 4 份，含 2 张图片，每份不超过 10 MiB。单份文档最多保留 12,000 字符，合计不超过 24,000 字符。发送前点击附件核对内容。</p>
+      <h3><Target/>按目标自动验收</h3>
+      <p>切换到「目标」直接描述期望结果，或用「+ → 目标」补充验收标准。加入需求后不会自动发送。发送后{goalLimit}：拆解验收项、构建、必要时修复一次。{resumeNotice}</p>
+      <p>构建和修复后会在隔离浏览器中自动验收。展开验收项可查看操作、初验和复验结果。无法判断的项目标为待确认，请自行验证；浏览器检查不能代替真机测试。</p>
       <h3><Layers3/>预览并持续修改</h3>
       <p>在右侧操作生成的应用，通过对话继续调整。每次成功构建会保存一个版本，可随时恢复、下载源码。</p>
       {renderers.some(r=>r.id==='react') && <>
@@ -237,7 +240,7 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
       {[...versions].reverse().map((v,i)=><div className="version-item" key={v.id}>
         <div><strong>V{versions.length-i}</strong><small>{when(v.createdAt)}</small><p>{v.prompt}</p></div>
         {app.current?.id===v.id?<span className="current"><Check size={14}/>当前</span>:
-        <button className="secondary" disabled={Boolean(app.run)} onClick={()=>{app.restore(v.id); close()}}>恢复</button>}
+        <button className="secondary" disabled={Boolean(app.run || app.pausedGoal)} onClick={()=>{app.restore(v.id); close()}}>恢复</button>}
       </div>)}
     </Overlay>
   }
@@ -249,7 +252,11 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
       </form>
       {matches.map(p=><button key={p.id} className="match" onClick={()=>{app.open(p.id);close()}}><Clock3 size={16}/><span>{p.name}</span><small>{when(p.updatedAt)}</small></button>)}
       {!matches.length && <p>{app.projects.length?'没有找到匹配的项目。':'当前浏览器还没有项目。'}</p>}
-      <button className="match" onClick={()=>{close();document.getElementById('idea')?.focus()}}><Plus size={16}/>新建项目</button>
+      <button className="match" onClick={()=>{
+        close()
+        // Move focus after the modal releases its focus trap and restores the trigger.
+        requestAnimationFrame(()=>document.getElementById('idea')?.focus())
+      }}><Plus size={16}/>新建项目</button>
     </Overlay>
   }
   if (modal.kind==='rename' || modal.kind==='remove') {

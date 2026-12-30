@@ -4,6 +4,8 @@
 
 用自然语言生成可交互的单页应用。在同一个工作区试用、提出修改、检查代码、回退版本或下载完整 ZIP。无需注册，第一次访问可直接点击示例填入需求。
 
+[![持续集成](https://github.com/qinains/AtomsDev/actions/workflows/check.yml/badge.svg)](https://github.com/qinains/AtomsDev/actions/workflows/check.yml) · [源码覆盖率与验证路径](docs/testing.md) · [无需密钥的失败修复用例](scripts/goal.test.mjs)
+
 ![工作室首页](docs/home.png)
 
 ## 两分钟体验
@@ -26,7 +28,21 @@
 
 例如在「网页」的高级设置中选择「React 工程」，输入「用卡片、输入框和标签页做一个可筛选的任务清单」；或直接选「手机应用」，输入「做一个喝水打卡 App，每次记录 250ml，支持撤销和重置」。两者都支持直接操作、查看源文件、继续修改、切换版本、分享及下载。页面由模型生成，工程配置和可用依赖由模板提供。手机壳内运行 React Native Web，不是原生模拟器。
 
-**先计划，后构建**：点击输入区右侧「构建 → 计划」，描述需求并发送。Agent 只读检查当前项目，返回分步提案。点「查看计划」修改或放弃；只有点「按计划构建」才会启动第二次任务、写入新版本。默认构建模式仍可直接生成。
+## 构建、计划和目标有什么区别？
+
+| 模式 | 什么时候用 | 完成条件 |
+| --- | --- | --- |
+| 构建 | 已有明确想法，直接生成 | 模型提交代码，静态检查通过 |
+| 计划 | 尚需对齐需求 | 只读提案可修改或放弃，点「按计划构建」才会写代码 |
+| 目标 | 需要验证行为，例如刷新后保留计数 | 浏览器按固定步骤操作候选应用；失败自动修复一次并全量复验，主观项交给你确认 |
+
+试试「网页 → 构建 → 目标 → 填入示例：点击计数器」。填入不会自动发送；发送后通常消耗 2 次任务额度，修复再用 1 次。展开验收项查看实际步骤。检查使用独立数据，所以右侧应仍从 0 开始。亲自点击一次，刷新工作室，确认计数仍为 1，且只有一个版本。
+
+![真实生成的计数器：展开验收步骤，手动点击后刷新保留 1](docs/goal.png)
+
+自动检查未通过时会明确标记，不能靠人工勾选改成通过。断网可接回原任务，暂停后可继续或放弃。[运行机制与限制](docs/design.md#目标模式如何验收)
+
+## 其他能力
 
 **输入插件**：点击左下角「+」选择目标与验收标准、需求模板、附件或设计主题。选择模板和主题只是补充可编辑的需求，不会替换原稿或自动发起推理。见[插件扩展点](docs/plugins.md)。
 
@@ -60,6 +76,7 @@ npm test          # 离线，无需密钥
 npm run build     # TypeScript 严格检查 + Vite
 npx playwright install chromium --only-shell
 npm run test:e2e  # 无密钥，启动独立临时服务并测试生产构建
+npm run coverage  # 无密钥，合并 Node + Chromium，四项覆盖率任一低于 95% 失败
 npm start         # 生产模式，http://127.0.0.1:17843
 ```
 
@@ -73,6 +90,7 @@ node scripts/timer.mjs
 node scripts/live-reconnect.mjs https://atomsdev.lninl.com
 node scripts/live-attachments.mjs https://atomsdev.lninl.com "DeepSeek Chat"
 node scripts/live-plan.mjs https://atomsdev.lninl.com
+node scripts/live-goal.mjs https://atomsdev.lninl.com
 ```
 
 浏览器测试依赖模型遵守指定按钮文字及 DOM 标识，失败时需区分生成偏差和产品回归。可指定 `CHROMIUM_PATH` 使用已有浏览器。

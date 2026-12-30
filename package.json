@@ -3,7 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "workspaces": ["templates/react"],
+  "workspaces": [
+    "templates/react"
+  ],
   "engines": {
     "node": ">=22.18"
   },
@@ -13,6 +15,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "tsx --test 'server/**/*.test.ts' 'src/**/*.test.ts'",
     "test:e2e": "tsx scripts/e2e.ts",
+    "coverage": "node scripts/coverage.mjs",
     "verify": "npm test && npm run build && npm run test:e2e",
     "bundle": "npm run build && bun build server/index.ts --target=bun --outfile=.local/server.mjs",
     "browser": "node scripts/browser.mjs",
@@ -40,6 +43,10 @@
     "@vitejs/plugin-react": "^6.4.0",
     "concurrently": "^10.1.0",
     "esbuild": "^0.28.2",
+    "istanbul-lib-coverage": "^3.2.2",
+    "istanbul-lib-instrument": "^6.0.3",
+    "istanbul-lib-report": "^3.0.1",
+    "istanbul-reports": "^3.2.0",
     "playwright": "^1.66.1",
     "tsx": "^4.23.18",
     "typescript": "^7.1.2",
