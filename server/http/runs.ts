@@ -1,4 +1,5 @@
 import type { ServerResponse } from 'node:http'
+import { Checkpoints } from './checkpoints.js'
 
 export type ReplayOptions = { grace?: number; ttl?: number; pulse?: number }
 type Stop = 'aborted' | 'timeout' | 'overflow'
@@ -121,6 +122,7 @@ export class RunStream {
 }
 
 export class RunPool {
+  readonly checkpoints = new Checkpoints()
   private readonly runs = new Map<string, RunStream>()
   private readonly options: ReplayOptions
 

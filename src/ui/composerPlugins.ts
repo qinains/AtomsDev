@@ -12,8 +12,8 @@ export const targetOptions: Record<AppProps['target'],{
 }
 
 export const webTargets = ['app','web','react'] as const
-export const goalLimit='最多消耗 3 次生成额度'
-export const resumeNotice='手动继续已停止的生成步骤可能再次计入额度。'
+export const goalLimit='自动流程最多消耗 3 次生成额度'
+export const resumeNotice='手动继续已停止的生成步骤可能再次计入额度。每次从断点继续另占 1 次生成额度。'
 
 export const modeOptions = {
   build:{label:'构建',Icon:Hammer,hint:'根据需求直接生成或修改应用。'},

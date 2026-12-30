@@ -4,11 +4,12 @@ import {
   CircleHelp, Clock3, CodeXml, Download, FileCode2, FolderOpen, History, Layers3, Loader,
   MessageSquareText, PencilLine, Plus, Search, Share2, Smartphone, Target, Trash2,
 } from 'lucide-react'
-import type { AgentEvent, AppProps, Project } from '../contract'
+import type { AppProps, Project } from '../contract'
 import { Preview, downloadProject, renderers } from '../preview'
 import { DashboardArt, FocusArt, Mark, Sculpture, TravelArt } from './Art'
 import { pendingPlanHint, Workspace } from './Workspace'
 import { Composer, when } from './Composer'
+import { totalUsage } from './usage'
 import { goalLimit, resumeNotice, targetOptions } from './composerPlugins'
 import { Overlay } from './Overlay'
 import { SharePanel } from './SharePanel'
@@ -118,7 +119,6 @@ function Header({app, show}:{app:AppProps; show:Show}) {
   </header>
 }
 
-type Usage = Extract<AgentEvent,{type:'usage'}>
 type Memory = {
   turns: {id:number; request:string; reply:string}[]
   keep: number[]
@@ -179,25 +179,24 @@ function Extensions({app}:{app:AppProps}) {
 
 function Context({app}:{app:AppProps}) {
   const versions = app.project?.versions || []
-  const events = app.run?.events ?? app.current?.events ?? []
-  const usages = events.filter((e):e is Usage=>e.type==='usage')
-  const usage = usages.at(-1)
-  const actions = [...versions.map(v=>v.events),...(app.run?[app.run.events]:[])]
+  const pending=app.run??app.budget
+  const usage=totalUsage(pending?.events??app.current?.events)
+  const actions = [...versions.map(v=>v.events),...(pending?[pending.events]:[])]
     .flatMap((rows,i)=>rows.flatMap(row=>row.type==='context'?[{...row,version:i+1}]:[])).reverse()
   return <section className="context-report">
     <p>智能体最多可检索 64 轮，超长时提前裁剪。选中项和摘要用于下一轮，不影响本机保存的版本记录。</p>
     <WorkingMemory state={app.current?.state}/>
-    <h3>{app.run?'本次构建':'当前版本'} · Token 用量</h3>
+    <h3>{pending?'本次构建':'当前版本'} · Token 用量</h3>
     {usage ? <dl>
-      <div><dt>最近输入</dt><dd>{usage.input.toLocaleString()}</dd></div>
+      <div><dt>累计输入</dt><dd>{usage.input.toLocaleString()}</dd></div>
       {usage.cached!=null && <div><dt>其中命中缓存</dt><dd>{usage.cached.toLocaleString()}</dd></div>}
-      <div><dt>累计输出</dt><dd>{usages.reduce((n,e)=>n+e.output,0).toLocaleString()}</dd></div>
-      <div><dt>模型调用</dt><dd>{usages.length}</dd></div>
+      <div><dt>累计输出</dt><dd>{usage.output.toLocaleString()}</dd></div>
+      <div><dt>模型调用</dt><dd>{usage.calls}</dd></div>
     </dl> : <p>暂无模型用量报告。</p>}
     <h3>上下文操作记录</h3>
     {!actions.length && <p>暂无上下文操作。多轮修改时，智能体按需整理工作上下文。</p>}
     {actions.map((action,i)=><div className="context-line" key={i}>
-      <strong>V{action.version} · {action.action}</strong>
+      <strong>{action.version>versions.length?'本次构建':'V'+action.version} · {action.action}</strong>
       <p>{action.detail}</p>
     </div>)}
     <Extensions app={app}/>
@@ -213,9 +212,10 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
       <p>从「+」菜单添加模板、主题或附件。也可以拖放文件或粘贴图片。最多 4 份，含 2 张图片，每份不超过 10 MiB。单份文档最多保留 12,000 字符，合计不超过 24,000 字符。发送前点击附件核对内容。</p>
       <h3><Target/>按目标自动验收</h3>
       <p>打开「+ → 目标」，用一句话描述想法，点「开始」。已有草稿会自动带入，取消不会改动原稿。也可在主输入框发送「/goal 做个读书打卡页」。</p>
-      <p>AI 会拟定验收标准。需求不清晰时，先核对建议，再点「确认并构建」。也可选「修改建议」或「保留原需求」，编辑后重新发送。每次发送{goalLimit}，包括拟定标准、构建和必要时修复一次。{resumeNotice}</p>
+      <p>AI 会拟定验收标准。需求不清晰时，先核对建议，再点「确认并构建」。也可选「修改建议」或「保留原需求」，编辑后重新发送。{goalLimit}，包括拟定标准、构建和必要时修复一次。{resumeNotice}</p>
       <p>构建和修复后会在隔离浏览器中自动验收。展开验收项可查看操作、初验和复验结果。无法判断的项目标为待确认，请自行验证；浏览器检查不能代替真机测试。</p>
       <h3><Layers3/>预览并持续修改</h3>
+      <p>达到单轮预算上限时，如有断点，可在 15 分钟内选择「从断点继续」。暂停期间刷新不会消耗额度或创建版本。断点过期后，点「放弃断点」可编辑原需求，再从头构建。</p>
       <p>在右侧操作生成的应用，通过对话继续调整。每次成功构建会保存一个版本，可随时恢复、下载源码。</p>
       <p>切到「代码」，在「目录」中展开文件夹，选中文件即可查看和复制。点「隐藏文件」可查看以点开头的项目配置文件。</p>
       {renderers.some(r=>r.id==='react') && <>
@@ -238,11 +238,11 @@ function Popup({modal,app,close}:{modal:Modal;app:AppProps;close:()=>void}) {
   if (modal.kind==='history') {
     const versions = app.project?.versions || []
     return <Overlay title="历史版本" close={close}>
-      <p>{app.proposal && versions.length>1?pendingPlanHint:versions.length?'恢复将创建一份新版本，保留已有的所有修改记录。':'首次构建成功后即可查看历史版本。'}</p>
+      <p>{app.budget?'请先从断点继续或放弃断点，再恢复版本。':app.proposal && versions.length>1?pendingPlanHint:versions.length?'恢复将创建一份新版本，保留已有的所有修改记录。':'首次构建成功后即可查看历史版本。'}</p>
       {[...versions].reverse().map((v,i)=><div className="version-item" key={v.id}>
         <div><strong>V{versions.length-i}</strong><small>{when(v.createdAt)}</small><p>{v.prompt}</p></div>
         {app.current?.id===v.id?<span className="current"><Check size={14}/>当前</span>:
-        <button className="secondary" disabled={Boolean(app.run || app.pausedGoal || app.proposal)}
+        <button className="secondary" disabled={Boolean(app.run || app.budget || app.pausedGoal || app.proposal)}
           title={app.proposal?pendingPlanHint:undefined} onClick={()=>{app.restore(v.id); close()}}>恢复</button>}
       </div>)}
     </Overlay>

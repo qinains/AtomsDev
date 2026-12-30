@@ -100,6 +100,8 @@ test('browser edits preserve UI contracts and isolate script initialization', as
     assert.match(system, /accessible names/)
     assert.match(system, /deferred requirements/)
     assert.match(system, /implicit globals/)
+    assert.match(system, /single source of truth/)
+    assert.match(system, /shadow/)
   }
 })
 

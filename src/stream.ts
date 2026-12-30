@@ -1,10 +1,24 @@
-import type { AgentEvent, AgentInput, AgentResult, Attachment, Target, Mode } from '../shared'
+import type { AgentEvent, AgentInput, AgentResult, Attachment, BudgetCheckpoint, Target, Mode } from '../shared'
 import type { Version } from './contract'
 
-type Packet = AgentEvent | {type:'done'; result:AgentResult} | {type:'error'; message:string}
+type Packet = AgentEvent | {type:'done'; result:AgentResult} |
+  {type:'error'; message:string; code?:string; checkpoint?:BudgetCheckpoint}
 const endpoint='/api/generate'
 class TerminalError extends Error {}
+export class BudgetPaused extends TerminalError {
+  readonly checkpoint:BudgetCheckpoint
+  constructor(message:string,checkpoint:BudgetCheckpoint) {
+    super(message)
+    this.checkpoint=checkpoint
+  }
+}
+export class CheckpointExpired extends TerminalError {}
+export class RateLimited extends TerminalError {}
 export class ReconnectTimeout extends Error {}
+
+export function releaseCheckpoint(id:string) {
+  void fetch(endpoint,{method:'DELETE',headers:{'X-Checkpoint-Id':id},keepalive:true}).catch(()=>{})
+}
 
 function delay(ms:number,signal:AbortSignal) {
   signal.throwIfAborted()
@@ -24,6 +38,7 @@ function delay(ms:number,signal:AbortSignal) {
 
 interface RunOptions {
   id:string; resume:boolean; providerId?:string; attachments?:Attachment[]
+  continueFrom?:string
   intent?:AgentInput['intent']
   mode?:Mode; target?:Target; plan?:string; goal?:AgentInput['goal']
 }
@@ -76,6 +91,8 @@ export async function generate(prompt:string, base:Pick<Version,'files'|'state'>
         const response=await fetch(endpoint,{...request,signal:connection})
         if(!response.ok || !response.body) {
           const data=await response.json().catch(()=>({}))
+          if(response.status===410 && data?.code==='checkpoint_expired') throw new CheckpointExpired('断点已失效。')
+          if(response.status===429) throw new RateLimited(data?.message||'生成额度不足，请稍后重试。')
           if(response.status>=502 && data?.code!=='unconfigured') throw Error('gateway')
           if(reconnect && response.status===404) {
             throw new TerminalError('生成连接中断，原任务已失效。需求已保留，可手动重试。')
@@ -97,7 +114,16 @@ export async function generate(prompt:string, base:Pick<Version,'files'|'state'>
               buffer=buffer.slice(end+1)
               if(!line.trim()) continue
               const packet:Packet=JSON.parse(line)
-              if(packet.type==='error') throw new TerminalError(packet.message)
+              if(packet.type==='error') {
+                const {checkpoint,code,message}=packet
+                if(code==='budget' && checkpoint && typeof checkpoint.id==='string' && checkpoint.id &&
+                    Number.isSafeInteger(checkpoint.steps) && checkpoint.steps>=0 &&
+                    Number.isSafeInteger(checkpoint.expiresAt) && Number.isFinite(new Date(checkpoint.expiresAt).getTime())) {
+                  throw new BudgetPaused(message,checkpoint)
+                }
+                if(code==='checkpoint_expired') throw new CheckpointExpired(message)
+                throw new TerminalError(message)
+              }
               if(packet.type==='done') return packet.result
               cursor++
               failures=0

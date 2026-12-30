@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowUp, BrainCircuit, ChevronDown, Globe2, Layers3, MousePointerClick, Play, Plus, RotateCcw, Smartphone, Square, Target, WifiOff, X } from 'lucide-react'
-import type { AppProps } from '../contract'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowUp, BrainCircuit, ChevronDown, Clock3, Globe2, Layers3, MousePointerClick, Play, Plus, RotateCcw, Smartphone, Square, Target, WifiOff, X } from 'lucide-react'
+import type { AppProps, PausedBuild } from '../contract'
 import { PlanReview } from '../PlanReview'
 import { ComposerMenu, type MenuAnchor } from './ComposerMenu'
 import { goalLimit, modeOptions, resumeNotice, targetOptions } from './composerPlugins'
@@ -8,6 +8,7 @@ import { useAttachments } from './Attachments'
 import { goalCommand } from '../goal/command'
 import { pluginCommand, type PluginEntry } from '../workflow-plugins'
 import { PluginCenter } from './PluginCenter'
+import { totalUsage } from './usage'
 
 export function when(timestamp: number) {
   return new Date(timestamp).toLocaleString('zh-CN', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})
@@ -51,6 +52,36 @@ function Problem({app,ready,retry}: {app: AppProps; ready?:boolean; retry?:()=>v
   </div>
 }
 
+function BudgetPanel({app,budget,online}:{app:AppProps;budget:PausedBuild;online:boolean}) {
+  const {expiresAt,steps,invalid}=budget
+  const [expired,expire]=useState(()=>expiresAt<=Date.now())
+  useEffect(()=>{
+    const timer=setTimeout(()=>expire(true),Math.max(0,expiresAt-Date.now()))
+    return ()=>clearTimeout(timer)
+  },[expiresAt])
+  const reconnect=app.budgetReconnect
+  const stale=!reconnect && (expired || invalid)
+  const stage=app.pausedGoal?.phase==='repairing'?'修复':'构建'
+  return <>
+    <div className="composer compact budget-paused">
+      <strong><Clock3 size={16}/>{reconnect?'连接中断':stale?(invalid?'断点已失效':'断点已过期'):stage+'已暂停 · 本轮预算已用完'}</strong>
+      <textarea aria-label="断点原需求" readOnly value={app.draft} rows={2}/>
+      <small>{app.model} · 已执行 {steps} 步{app.attachments.length>0?' · '+app.attachments.length+' 份附件':''}</small>
+      <small role="status">{reconnect?'仅接回原任务，不会重复提交。'
+        :stale?'请放弃断点，编辑原需求后可从头重试。'
+        :<>断点有效至 <time dateTime={new Date(expiresAt).toISOString()}>{new Date(expiresAt).toLocaleTimeString('zh-CN')}</time>。继续将占用 1 次生成额度。</>}</small>
+      {!online && !stale && <small>已离线，联网后可继续。</small>}
+      <div>
+        <button type="button" className="text-button" onClick={app.discardBudget}>放弃断点</button>
+        <button type="button" className="primary" onClick={app.resumeBudget} disabled={!online || stale}>
+          <Play size={14}/>{reconnect?'接回原任务':'从断点继续'}
+        </button>
+      </div>
+    </div>
+    <Problem app={app}/>
+  </>
+}
+
 export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
   const { project, run, draft, setDraft, submit, model, current } = app
   useTabDraft(app)
@@ -66,6 +97,7 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
   const label=profiles.length>1 ? profiles.find(provider=>provider.id===app.providerId)?.label : model
   const online=useSyncExternalStore(networkStatus,()=>navigator.onLine)
   const attachments=useAttachments(app)
+  if(app.budget && !run) return <BudgetPanel key={app.budget.id} app={app} budget={app.budget} online={online}/>
   if(app.pausedGoal && app.goalSuggestion && !run) return <>
     <div className="composer compact goal-approval">
       <small role="status">{online?'尚未开始构建。确认后继续生成并验收。':'尚未开始构建，联网后可确认。'}</small>
@@ -100,7 +132,7 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
     else if (app.proposal) app.review(true)
     else submit(draft.trim())
   }
-  const last = (run?.events || current?.events)?.findLast(e=>e.type==='usage')
+  const usage=totalUsage(run?.events??current?.events)
   return <>
     <PlanReview app={app}/>
     <form className={'composer'+(project?' compact':'')} {...attachments.handlers} onSubmit={e=>{e.preventDefault(); send()}}>
@@ -148,7 +180,7 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
           }}><Smartphone size={14}/>手机应用</button>
         </div>}
         {project && inspect && <button type="button" className="icon usage-button" title="上下文详情" aria-label="上下文详情" onClick={inspect}>
-          <Layers3/>{last && last.type==='usage' ? last.input.toLocaleString('en-US') : null}
+          <Layers3/>{usage?.input.toLocaleString('en-US')}
         </button>}
         <div className="shortcut">{draft.length>3500?draft.length+'/4000':''}</div>
         {online ? <button className="model" title={model} type="button" aria-label="选择模型"

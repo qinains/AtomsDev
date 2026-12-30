@@ -1,4 +1,4 @@
-import type { AgentEvent, Attachment, Files, Target, Mode, GoalProgress } from '../shared'
+import type { AgentEvent, Attachment, BudgetCheckpoint, Files, Target, Mode, GoalProgress } from '../shared'
 export type {AgentEvent, Attachment, Files}
 export interface Version {
   goal?:GoalProgress
@@ -18,11 +18,19 @@ export interface Project {
   versions:Version[]
   currentId:string
 }
+export interface PausedBuild extends BudgetCheckpoint {
+  events:AgentEvent[]
+  invalid?:boolean
+}
 export interface AppProps {
   mode:Mode
   target:Target
   setTarget:(target:Target)=>void
   setMode:(mode:Mode)=>void
+  budget?:PausedBuild
+  budgetReconnect?:boolean
+  resumeBudget:()=>void
+  discardBudget:()=>void
   pausedGoal?:GoalProgress
   goalSuggestion?:string
   resumeGoal:()=>void

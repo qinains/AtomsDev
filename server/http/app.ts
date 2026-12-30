@@ -1,6 +1,8 @@
 import {createServer,type IncomingMessage,type ServerResponse} from 'node:http'
+import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
-import {screenIds,type AgentEvent,type AgentInput,type AgentResult} from '../../shared.js'
+import {screenIds,type AgentEvent,type AgentResult} from '../../shared.js'
+import {BudgetPaused,type GenerationInput} from '../agent/checkpoint.js'
 import {checkSize} from '../agent/validate.js'
 import {AgentError} from '../agent/errors.js'
 import {validGoalRequest} from '../agent/goal.js'
@@ -10,7 +12,7 @@ import {validAttachments} from './attachments.js'
 import {RunPool,type ReplayOptions,type RunStream} from './runs.js'
 import type {Snapshots} from './shares.js'
 
-type Runner = (input:AgentInput, emit:(e:AgentEvent)=>void)=>Promise<AgentResult>
+type Runner = (input:GenerationInput, emit:(e:AgentEvent)=>void)=>Promise<AgentResult>
 type Config = {
   providers:ProviderRegistry
   origin?:string; trustProxy:boolean; timeout:number; limits:RunLimits; replay?:ReplayOptions
@@ -23,6 +25,7 @@ function json(res:ServerResponse,status:number,object:unknown) {
 }
 
 const maxBytes = 512*1024
+const validId = (id:unknown):id is string => typeof id==='string' && /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(id)
 async function body(req:IncomingMessage,res:ServerResponse,limit=maxBytes) {
   // Never reuse a connection with an unread request body or drain an unbounded upload.
   const tooLarge=()=>{
@@ -43,7 +46,7 @@ async function readInput(req:IncomingMessage,res:ServerResponse) {
   const raw = await body(req,res,2*1024*1024)
   const {attachments=[],...payload} = raw
   if(Buffer.byteLength(JSON.stringify(payload))>maxBytes || !validAttachments(attachments)) return null
-  const {prompt,files={},intent,state,providerId,mode='build',target='app',plan,goal} = payload
+  const {prompt,files={},intent,state,providerId,mode='build',target='app',plan,goal,continueFrom} = payload
   if (typeof prompt!=='string' || !prompt.trim() || prompt.length>4000 ||
     !files || typeof files!=='object' || Array.isArray(files)) return null
   if(intent!==undefined) {
@@ -52,10 +55,11 @@ async function readInput(req:IncomingMessage,res:ServerResponse) {
     return {intent,prompt:prompt.trim(),files,providerId}
   }
   if(!['plan','build','goal'].includes(mode) || !['web','app',...screenIds].includes(target)) return null
+  if(continueFrom!==undefined && (!validId(continueFrom) || mode==='plan' || (mode==='goal' && !goal))) return null
   if(plan!==undefined && (mode!=='build'||typeof plan!=='string'||!plan.trim()||plan.length>2000)) return null
   checkSize(files,target)
   if(!validGoalRequest({mode,goal,plan,files})) return null
-  return {prompt:prompt.trim(),files,state,providerId,attachments,mode,target,plan,goal}
+  return {prompt:prompt.trim(),files,state,providerId,attachments,mode,target,plan,goal,continueFrom}
 }
 
 function client(req:IncomingMessage,config:Config) {
@@ -95,14 +99,20 @@ function subscribe(res:ServerResponse,stream:RunStream,cursor:number) {
 async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run:Runner,pool:RunPool) {
   const {origin,providers,limits} = config
   const id = req.headers['x-run-id']
+  const discard = req.headers['x-checkpoint-id']
   const method=req.method
-  if (method!=='POST' && (!id || (method!=='GET' && method!=='DELETE'))) return json(res,405,{message:'请使用 POST'})
+  if (method!=='POST' && !(method==='DELETE' && discard) && (!id || (method!=='GET' && method!=='DELETE'))) return json(res,405,{message:'请使用 POST'})
   const site=req.headers['sec-fetch-site']
   if ((site!==undefined && site!=='same-origin') ||
       (origin && (method!=='GET'||req.headers.origin!==undefined) && req.headers.origin!==origin)) {
     return json(res,403,{message:'请从本站提交需求。'})
   }
-  if (id!==undefined && (typeof id!=='string' || !/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(id))) {
+  if (discard!==undefined) {
+    if (method!=='DELETE' || id!==undefined || !validId(discard)) return json(res,400,{message:'断点标识无效。'})
+    if (!pool.checkpoints.discard(discard)) return json(res,404,{message:'断点已失效。'})
+    return json(res,200,{ok:true})
+  }
+  if (id!==undefined && !validId(id)) {
     return json(res,400,{message:'生成标识无效。'})
   }
   if (id && method!=='POST') {
@@ -125,16 +135,24 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
     const existing=pool.get(id)
     if(existing) return subscribe(res,existing,0)
   }
-  const {providerId,...task}=input
+  const {providerId,continueFrom,...task}=input
   if (!providers.manifest.providers.length) return json(res,503,{code:'unconfigured',message:'服务端未配置模型密钥。'})
   const connection=providers.resolve(providerId)
   if (!connection) return json(res,400,{message:'所选模型不可用，请刷新后选择其他模型。'})
   if(!connection.vision && task.attachments?.some(a=>a.kind==='image')) {
     return json(res,400,{message:'当前模型不支持图片，请切换模型或移除图片。'})
   }
+  const binding=()=>createHash('sha256').update(JSON.stringify([providerId??providers.manifest.defaultProvider,task])).digest('hex')
+  const resumePoint=continueFrom && id ? pool.checkpoints.lookup(continueFrom,binding()) : undefined
+  if(continueFrom && !resumePoint) {
+    return json(res,410,{code:'checkpoint_expired',message:'断点已过期、已使用或请求发生变化。请放弃断点后重新发送。'})
+  }
   if(id && pool.full) return json(res,429,{message:'请求繁忙，请稍后再试。'})
   const release = limits.reserve(client(req,config))
   if (!release) return json(res,429,{message:'请求繁忙或已达到体验额度，请稍后再试。'})
+  // Keep the handle on a rejected quota reservation. No await between
+  // lookup, reserve, consumption and registering the new idempotent run.
+  if(continueFrom) pool.checkpoints.discard(continueFrom)
   const stream=pool.start(id,config.timeout,release)
   const started = Date.now()
   const stats = {calls:0,input:0,output:0}
@@ -142,7 +160,7 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
     subscribe(res,stream,0)
     stream.send({type:'status',text:'正在理解需求'})
     stream.signal.throwIfAborted()
-    const result = await run({...task,...connection,signal:stream.signal},event=>{
+    const result = await run({...task,...connection,...(resumePoint && {resumePoint}),signal:stream.signal},event=>{
       if(event.type==='usage') {
         stats.calls++
         stats.input+=event.input
@@ -153,6 +171,13 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
     stream.signal.throwIfAborted()
     stream.send({type:'done',result},true)
   } catch (e) {
+    if (id && e instanceof BudgetPaused && !stream.signal.aborted) {
+      const checkpoint=pool.checkpoints.save(binding(),e.point)
+      if(checkpoint) {
+        stream.send({type:'error',code:'budget',checkpoint,message:'本轮预算已用完，已保留构建断点。继续将占用新的生成额度。'},true)
+        return
+      }
+    }
     // Never echo model bodies, user data or upstream exceptions.
     const reason = e instanceof AgentError ? e : null
     const code = stream.stoppedBy ?? reason?.code ?? 'internal'
