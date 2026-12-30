@@ -2,7 +2,9 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { AppProps } from '../contract'
-import { composerPlugins, modeIds, modeOptions, targetOptions, webTargets, type ComposerPlugin } from './composerPlugins'
+import { goalCommand } from '../goal/command'
+import { pluginCommand } from '../workflow-plugins'
+import { composerPlugins, goalLimit, modeIds, modeOptions, targetOptions, webTargets, type ComposerPlugin } from './composerPlugins'
 
 const protocolNames = {
   chat:'Chat Completions',
@@ -17,6 +19,7 @@ type Options = {
   app:AppProps
   close:()=>void
   hasImages:boolean
+  goalBlock:string
   chooseFile?:()=>void
   showPlugins?:()=>void
 }
@@ -54,15 +57,38 @@ function Modes({app,close}:Options) {
   })
 }
 
-function Plugins({app,close,chooseFile,showPlugins}:Options) {
+function GoalForm({app,close,goalBlock}:Pick<Options,'app'|'close'|'goalBlock'>) {
+  const [goal,describe]=useState(()=>goalCommand(app.draft)??app.draft)
+  const text=goalCommand(goal)??goal.trim()
+  const warning=goalBlock || (pluginCommand(text)?'请返回主输入框使用插件命令。':'')
+  const blocked=!text || Boolean(warning || app.proposal || app.run)
+  return <form className="goal-form" onSubmit={e=>{
+    e.preventDefault()
+    if(blocked) return
+    app.setDraft(text)
+    close()
+    app.submit('/goal '+text)
+  }}>
+    <label>应用目标<textarea aria-label="应用目标" required maxLength={4000} rows={4} value={goal}
+      placeholder="例如：做个团队任务看板，能按负责人筛选" onChange={e=>describe(e.target.value)}/></label>
+    <small>目标清晰时直接构建并验收；不够明确时，先给出建议，等你确认。</small>
+    {warning?<small role="status">{warning}</small>:app.attachments.length>0 &&
+      <small>将向所选模型发送 {app.attachments.length} 份附件。</small>}
+    <small>{goalLimit}</small>
+    <div>
+      <button type="button" className="text-button" onClick={close}>取消</button>
+      <button className="primary" type="submit" disabled={blocked}>开始</button>
+    </div>
+  </form>
+}
+
+function Plugins({app,close,chooseFile,showPlugins,goalBlock}:Options) {
   const [plugin,select]=useState<ComposerPlugin|null>(null)
   const [error,warn]=useState('')
-  const [goal,describe]=useState('')
-  const [criteria,specify]=useState('')
   const panel=useRef<HTMLDivElement>(null)
   useLayoutEffect(()=>{
     const body=panel.current!
-    const initial=body.querySelector<HTMLElement>('input,.prompt-option,[aria-pressed=true]') ?? body.querySelector('button')
+    const initial=body.querySelector<HTMLElement>('textarea,.prompt-option,[aria-pressed=true]') ?? body.querySelector('button:enabled')
     initial?.focus()
   },[plugin])
 
@@ -76,7 +102,6 @@ function Plugins({app,close,chooseFile,showPlugins}:Options) {
     // A next-frame callback can overwrite a subsequent selection.
     flushSync(()=>{
       app.setDraft(value)
-      if(plugin?.kind==='goal') app.setMode('goal')
       close()
     })
     const input=document.querySelector<HTMLTextAreaElement>('#idea')
@@ -105,15 +130,7 @@ function Plugins({app,close,chooseFile,showPlugins}:Options) {
           {app.target===id && <Check size={16} className="option-check"/>}
         </button>
       })}
-      {plugin.kind==='goal' && <form className="goal-form" onSubmit={e=>{
-        e.preventDefault()
-        if(goal.trim()) append('目标：'+goal.trim()+(criteria.trim()?'\n验收标准：'+criteria.trim():''))
-      }}>
-        <label>应用目标<input required value={goal} placeholder="例如：跟踪团队任务" onChange={e=>describe(e.target.value)}/></label>
-        <label>验收标准（可选）<textarea aria-label="验收标准" rows={2} value={criteria} placeholder="例如：能按负责人筛选" onChange={e=>specify(e.target.value)}/></label>
-        <small>留空时，AI 会帮你拟定验收标准。加入后切换到目标模式，不会自动发送。</small>
-        <button className="primary dark" type="submit" disabled={!goal.trim()}>加入需求</button>
-      </form>}
+      {plugin.kind==='goal' && <GoalForm app={app} close={close} goalBlock={goalBlock}/>}
       {plugin.kind==='choices' && plugin.options.map(({label,description,colors})=>
         <button key={label} className="prompt-option" onClick={()=>append(plugin.prefix+'：'+label+'。'+description)}>
           <strong>{label}</strong>

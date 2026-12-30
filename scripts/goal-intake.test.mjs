@@ -47,6 +47,62 @@ async function setup(t, width = 1280) {
   return { page, calls, idea, mode, button, send, versions: page.locator('.checkpoint') }
 }
 
+async function openGoal(page) {
+  await page.getByTitle('更多工具').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('目标', { exact: true }).click()
+  return {
+    goal: dialog.getByLabel('应用目标', { exact: true }),
+    start: dialog.getByRole('button', { name: '开始', exact: true }),
+  }
+}
+
+test('goal dialog starts a clear request directly from its edited text, even when plan mode was selected', async t => {
+  const { page, calls, mode, idea, versions } = await setup(t)
+  await mode.click()
+  await page.getByRole('dialog').getByText('计划', { exact: true }).click()
+  await idea.fill('未提交的草稿')
+  const { goal, start } = await openGoal(page)
+  assert.equal(await goal.inputValue(), '未提交的草稿')
+  const text = suggestion + '\n保留当天的打卡结果。'
+  await goal.fill('/目标 ' + text)
+  assert.equal(calls.length, 0)
+  await start.click()
+  await versions.waitFor()
+  assert.deepEqual(calls.map(call => [call.mode, call.prompt]), [['goal', text], ['goal', text]])
+  assert.equal(calls[0].goal, undefined)
+  assert.deepEqual(calls[1].goal, { checks })
+  assert.deepEqual(await page.locator('.goal-outcome').allTextContents(), ['通过'])
+  assert.equal(await versions.count(), 1)
+})
+
+test('mobile goal dialog sends exactly one ambiguous request, persists approval across reload and resumes without replanning', async t => {
+  const { page, calls, button, versions } = await setup(t, 360)
+  const { goal, start } = await openGoal(page)
+  await goal.fill(request)
+  assert.equal(calls.length, 0)
+  await start.click()
+  const confirm = button('确认并构建')
+  await confirm.waitFor()
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].mode, 'goal')
+  assert.equal(calls[0].prompt, request)
+  assert.equal(calls[0].goal, undefined)
+  assert.equal(await versions.count(), 0)
+  await page.reload()
+  await confirm.waitFor()
+  await page.locator('.goal-intake').getByText(suggestion, { exact: true }).waitFor()
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  assert.equal(calls.length, 1)
+  assert.equal(await versions.count(), 0)
+  await confirm.click()
+  await versions.waitFor({ state: 'attached' })
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].mode, 'goal')
+  assert.deepEqual(calls[1].goal, { checks })
+  assert.equal(await versions.count(), 1)
+})
+
 test('ambiguous /goal waits for approval across reload and builds once with the approved checks', async t => {
   const { page, calls, button, send, versions } = await setup(t)
   await send('/goal ' + request)

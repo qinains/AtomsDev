@@ -171,6 +171,7 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
     <Problem app={app} ready={ready} retry={send}/>
     {attachments.dialog}
     {menu && !run && <ComposerMenu target={menu} app={app} hasImages={attachments.hasImages} chooseFile={attachments.chooseFile}
+      goalBlock={!online?'已离线，联网后可开始。':attachments.blocked?'附件未就绪，请等待解析或返回处理附件。':''}
       showPlugins={pluginsAvailable?()=>showPlugins({kind:'browse'}):undefined} close={()=>open(null)}/>}
     {entry && !run && <PluginCenter app={app} entry={entry} close={()=>showPlugins(null)}/>}
   </>
