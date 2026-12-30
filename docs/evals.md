@@ -105,6 +105,30 @@ npm run eval:replay -- timer meditation 1 initial
 
 阶段可取 seed、initial、repaired，默认 1 / initial。离线只重放浏览器交互，不重放模型的选取决策，不能替代自主检索判定。需要对照图片时另加 `--evidence`。
 
+## 长任务对照复测
+
+**最后一次：十轮修改完成，浏览器终态验收通过。** 这是单题复测，不把旧的六题报告改成 6/6。[逐轮数据](evidence/long-task.json)保留每次尝试的版本、工具清单、评测指纹、上下文动作、读取区间、模型上报用量和失败位置，不含项目源码与凭据。
+
+针对上次整套评测中第 4 轮预算耗尽的问题，单独复跑同一个 [memory 场景](../scripts/eval/long.mjs)。均使用 DeepSeek Flash、Responses 协议和同版 Chromium，保持每次构建 7 次调用、240,000 输入字符和 25,000 输出 Token 的上限。未开启额外修复轮，也不让评测器自动批准预算续执行。每个实现版本各跑一次，报告中的调用次数包含一次构建内的工具反馈和修正。
+
+| 版本 | 尝试轮次 | 模型调用 | 输入 / 输出 Token | 结果 |
+| --- | ---: | ---: | ---: | --- |
+| [53c52cf](https://github.com/qinains/AtomsDev/commit/53c52cf) 分段读取与早期批次折叠 | 10 | 31 | 123,302 / 12,719 | 首个具名按钮点击超时 |
+| [c708c57](https://github.com/qinains/AtomsDev/commit/c708c57) 12k 小项目快照 | 8 | 26 | 124,639 / 10,731 | 第 8 轮预算耗尽，未进入终态验收 |
+| [396f78a](https://github.com/qinains/AtomsDev/commit/396f78a) 24k 首次快照、最后一次只提供保存工具 | 10 | 10 | 57,709 / 14,529 | 找零断言超时，检查候选源码发现局部变量遮蔽了共享金额 |
+| [444ffa9](https://github.com/qinains/AtomsDev/commit/444ffa9) 补充共享状态约束 | 10 | 10 | 52,884 / 10,234 | 首个具名按钮点击超时；商品名称与价格拼成了按钮名称 |
+| [cdf5727](https://github.com/qinains/AtomsDev/commit/cdf5727) 保存时检查明确指定的按钮名 | 10 | 15 | 69,958 / 13,024 | **通过**，38.64 秒。修改单价、叠加服务、会员整单减免、找零联动和重置均通过 |
+
+最后一版与本组首次完成十轮的版本相比，输入 Token 少 **43.3%**，输出增加 305 Token。最低输入用量的版本没有通过交互检查，不能仅按成本选择方案。五个不同版本各一次不是同一版本的通过率，也不能据此推算账单降幅。模型输出有随机性，需要更多同版本重复样本；没有把第 8 轮中断的一次当作同等完成量。
+
+复跑命令（先准备服务器侧模型配置，去掉 `--live` 可预览任务数；使用新的输出名）：
+
+```bash
+AI_PROVIDERS_FILE=deploy/providers.deepseek.json npm run eval:ai -- --suite product --case memory --provider deepseek-responses --max-tasks 10 --live --out memory-check
+```
+
+评测结果中的 `context[].usage` 仅统计模型上报了用量的调用；`reads` 仅记录 `read_files` 的文件、偏移和实际读取长度。首轮小项目快照标为 `prefill`，主机自动折叠标为 `compact`，与模型自主检索分开。预算续执行不靠真实模型碰巧耗尽来测，另用[网关回归](../server/http/checkpoints.test.ts)和[浏览器回归](../scripts/budget-resume.test.mjs)固定复现。
+
 ## 首次产品实测明细
 
 版本 [e5dfe35](https://github.com/qinains/AtomsDev/commit/e5dfe35)，`deepseek-flash`，Responses 协议。真实推理、每题一次、15 次 Agent 任务，不启用额外修复。**4/6 题通过，2 题失败，0 项环境异常**。[逐题原始报告](evidence/product-responses-v1.json)包含用量、浏览器版本和评测集指纹。

@@ -34,18 +34,18 @@ npm run verify
 npm run coverage
 ```
 
-`verify` 依次运行离线单元/集成测试、严格类型检查和生产构建、Chromium 端到端测试、38 项[评测器自测](evals.md)。CI 在 push 和 PR 时执行同样的检查。端到端脚本绑定随机本机端口，使用临时分享存储，服务端模型密钥留空。浏览器测试替换生成响应，但使用真实页面、存储、iframe、归档和分享 HTTP 服务。
+`verify` 依次运行离线单元/集成测试、严格类型检查和生产构建、Chromium 端到端测试、39 项[评测器自测](evals.md)。CI 在 push 和 PR 时执行同样的检查。端到端脚本绑定随机本机端口，使用临时分享存储，服务端模型密钥留空。浏览器测试替换生成响应，但使用真实页面、存储、iframe、归档和分享 HTTP 服务。
 
 ### 源码覆盖率
 
-[单框目标与源码目录版本](https://github.com/qinains/AtomsDev/commit/1152353)的本地基线：**205 项单元与集成测试 + 108 项浏览器测试 + 38 项评测器自测 = 351 项**，无跳过。下表来自 Node 26 + Chromium 的同一次合并采集；只有前两组用于计算工作室源码覆盖率，不含评测器自测和真实模型抽测。每次提交以对应的 CI 报告为准。
+[长任务与预算断点版本](https://github.com/qinains/AtomsDev/commit/cdf5727)的本地基线：**220 项单元与集成测试 + 119 项浏览器测试 + 39 项评测器自测 = 378 项**，无跳过。下表来自 Node 26 + Chromium 的同一次合并采集；只有前两组用于计算工作室源码覆盖率，不含评测器自测和真实模型抽测。每次提交以对应的 CI 报告为准。
 
 | 指标 | 已执行 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 行 | 2921 / 2936 | 99.48% |
-| 语句 | 3652 / 3722 | 98.11% |
-| 函数 | 782 / 795 | 98.36% |
-| 分支 | 3409 / 3531 | 96.54% |
+| 行 | 3074 / 3093 | 99.38% |
+| 语句 | 3845 / 3924 | 97.98% |
+| 函数 | 815 / 830 | 98.19% |
+| 分支 | 3682 / 3822 | 96.33% |
 
 另跑 `npm run coverage`，任何测试失败或**行、语句、函数、分支任一低于 95%** 都会使检查失败。两次运行的是同一批用例，不能把数量相加。打开 `.local/coverage/index.html` 查看每个文件未命中的行和分支；机器可读结果在同目录的 `coverage-summary.json` 和 `coverage-final.json`。也可在 [CI](https://github.com/qinains/AtomsDev/actions/workflows/check.yml) 查看本次提交的 Summary 或下载 `source-coverage`（保留 14 天）。
 
@@ -84,6 +84,8 @@ npm run coverage
 | [源码目录](../scripts/preview.test.mjs) · [Expo](../scripts/expo.test.mjs) · [React](../scripts/react.test.mjs) | 目录折叠、隐藏文件开关、选中隐藏文件后关闭开关回到入口、模板和 ZIP 内容一致、360px 窄屏选文件自动收起 |
 | [访客流程](../scripts/share.test.mjs) | 固定版本、跨浏览器存储隔离、复制、撤销、删除、跨标签页冲突与补偿撤销 |
 | [任务流](../server/http/runs.test.ts) 与 [重连](../scripts/reconnect.test.mjs) | 单次付费请求、网络中断、游标续读、刷新回放、终态过期、显式取消、心跳、内存上限 |
+| [预算断点](../server/http/checkpoints.test.ts) · [浏览器](../scripts/budget-resume.test.mjs) | 相同任务绑定、额度预留、消费一次、刷新与双击、普通构建和目标阶段恢复、失效与放弃断点；不会把中间草稿提交为版本 |
+| [局部读取](../server/agent/read-files.test.ts) · [工作集](../server/agent/history.test.ts) · [真实十轮题](evals.md#长任务对照复测) | 读取区间、早期工具证据折叠、保留最近完整批次、恢复不重放，单独报告各轮调用量和终态交互 |
 | [离线编辑](../scripts/offline.test.mjs) | 断网禁止发送，首页与项目草稿分离，恢复网络不自动发送 |
 
 真实断线验收：`node scripts/live-reconnect.mjs https://atomsdev.lninl.com`。脚本消耗一次线上生成，在收到进度后断网、联网并在任务仍运行时刷新。断言只有一个 POST，后续 GET 沿用同一任务标识，只产生一个版本。
