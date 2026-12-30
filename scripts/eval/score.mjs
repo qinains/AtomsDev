@@ -45,6 +45,8 @@ function validate(report, label, issues) {
     if (status !== 'pass' && status !== 'fail') issues.push(label + '：无有效结果 ' + id + '#' + trial)
   }
   for (const [id, seen] of cases) if (seen.size !== repeats) issues.push(label + '：缺少轮次 ' + id)
+  if (report.ids && (!Array.isArray(report.ids) || report.ids.length !== cases.size ||
+      [...cases.keys()].some(id=>!report.ids.includes(id)))) issues.push(label+'：评测尚未完成')
   return [...cases.keys()].sort()
 }
 

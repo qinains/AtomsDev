@@ -85,4 +85,6 @@ test('incomplete, duplicated, misaligned or errored reports cannot produce a ver
   }
   const missing = report(run('a', 1))
   assert.equal(compare(missing, missing).comparable, false)
+  const interrupted={...baseline,ids:['a','b']}
+  assert.equal(compare(interrupted,interrupted).comparable,false)
 })
