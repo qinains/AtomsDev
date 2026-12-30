@@ -237,8 +237,11 @@ test('small revisions receive source once, separately from instructions, and nev
   assert.doesNotMatch(messages[0].content,/initial-secret/)
   assert.doesNotMatch(JSON.stringify([fixture.requests[1].messages,result.state,fixture.events]),/initial-secret/)
   assert.equal(fixture.events.filter(e=>e.type==='context' && e.action==='prefill').length,1)
+  const medium = script(complete)
+  await generate({...input,files:{...project,'styles.css':'x'.repeat(12000)}},medium.emit,medium)
+  assert.match(JSON.stringify(medium.requests[0].messages),/initial-secret/)
   const large = script(complete)
-  await generate({...input,files:{'index.html':'initial-secret'+'x'.repeat(12000)}},large.emit,large)
+  await generate({...input,files:{'index.html':'initial-secret'+'x'.repeat(24000)}},large.emit,large)
   assert.doesNotMatch(JSON.stringify(large.requests[0].messages),/initial-secret/)
 })
 
@@ -248,6 +251,7 @@ test('request and cumulative character limits stop unproductive agents', async (
   const budget = (e: unknown) => e instanceof AgentError && e.code === 'budget'
   await assert.rejects(generate(input, loop.emit, loop), budget)
   assert.equal(loop.requests.length, 7)
+  assert.deepEqual(loop.requests.at(-1)!.tools.map(t=>t.name),['save_project'])
   const read = batch(call('read_files', { paths: ['app.js'] }))
   const large = script(...Array(8).fill(read))
   await assert.rejects(generate({ ...input, files: { 'app.js': 'x'.repeat(80000) } }, large.emit, large), budget)
