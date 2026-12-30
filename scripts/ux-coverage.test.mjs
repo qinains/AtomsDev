@@ -446,13 +446,16 @@ test('restore from chat, copy the selected source, escape full screen and recove
   await page.frameLocator('.stage iframe').getByText('修改 1').waitFor()
   await page.evaluate(()=>{URL.createObjectURL=()=>{throw Error('下载被阻止')}})
   const warning=page.waitForEvent('dialog')
-  const click=page.getByTitle('下载源码').click()
+  const download=page.getByTitle('下载源码')
+  const click=download.click()
   const alert=await warning
   const message=alert.message()
   await alert.accept()
   await click
   assert.match(message,/下载失败/)
-  assert.ok(await page.getByTitle('下载源码').isEnabled())
+  // The alert closes before React commits the reset of the busy state.
+  await download.click({trial:true})
+  assert.ok(await download.isEnabled())
   assert.equal(calls.length,2)
 })
 
