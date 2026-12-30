@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "command": "launch",
+  "version": "1.0.0",
+  "name": "产品预约页",
+  "description": "输入产品和受众，生成带本地预约交互的页面，使用目标模式验证。",
+  "mode": "goal",
+  "template": "为{{audience}}制作「{{product}}」预约页。展示三点核心价值和一个本地预约操作，不收集个人信息。验收：点击「立即预约」后显示「已预约」和「取消预约」按钮；点击「取消预约」后恢复初始状态。",
+  "fields": [
+    { "key": "product", "label": "产品名称", "initial": "山野读书会" },
+    { "key": "audience", "label": "目标受众", "initial": "周末出行的读者" }
+  ]
+}

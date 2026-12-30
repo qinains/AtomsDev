@@ -18,6 +18,7 @@ type Options = {
   close:()=>void
   hasImages:boolean
   chooseFile?:()=>void
+  showPlugins?:()=>void
 }
 
 function Providers({app,hasImages,close}:Options) {
@@ -53,7 +54,7 @@ function Modes({app,close}:Options) {
   })
 }
 
-function Plugins({app,close,chooseFile}:Options) {
+function Plugins({app,close,chooseFile,showPlugins}:Options) {
   const [plugin,select]=useState<ComposerPlugin|null>(null)
   const [error,warn]=useState('')
   const [goal,describe]=useState('')
@@ -85,9 +86,10 @@ function Plugins({app,close,chooseFile}:Options) {
   return <div ref={panel}>
     {!plugin ? composerPlugins.map((group,i)=><div className="menu-group" key={i}>
       {group.filter(item=>item.kind!=='webSettings' || (!app.project && app.target!=='expo'))
-        .map(item=><button key={item.label} disabled={item.kind==='attachment' && !chooseFile || item.kind==='goal' && Boolean(app.proposal)}
+        .map(item=><button key={item.label} disabled={item.kind==='attachment' && !chooseFile || item.kind==='goal' && Boolean(app.proposal) || item.kind==='plugins' && !showPlugins}
         onClick={()=>{
           if(item.kind==='attachment') {close();chooseFile?.()}
+          else if(item.kind==='plugins') {close();showPlugins?.()}
           else select(item)
         }}>
         <item.icon size={17}/><span>{item.label}</span>

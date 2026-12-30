@@ -44,12 +44,15 @@
 
 ## 模型怎样决定上下文
 
-这里区分「持久化版本历史」和「下一次发给模型的工作集」。设计参考自有项目 i.lninl.com 的 `crates/agent/src/folding/working.rs`、`docs/freehand-context-parity.md` 以及 [Microsoft FreeHand](https://github.com/microsoft/FreeHand) 的可编辑上下文。这是 TypeScript 精简实现，未打包原生 CLI、WASM 或复制本机会话。
+这里区分「持久化版本历史」和「下一次发给模型的工作集」。设计参考自有项目 [i.lninl.com（GitHub）](https://github.com/qinains/i) 的[虚拟工作集](https://github.com/qinains/i/blob/main/crates/agent/src/folding/working.rs)、[上下文验证说明](https://github.com/qinains/i/blob/main/docs/freehand-context-parity.md)以及 [Microsoft FreeHand](https://github.com/microsoft/FreeHand) 的可编辑上下文。这是 TypeScript 精简实现，未打包原生 CLI、WASM 或复制本机会话。
 
-1. **按需选取**。每个版本保存原始需求/回复对、所选 ID 和项目摘要。下一轮先发所选历史、当前需求和文件清单，模型可调用 `search_files` 定位文本、`read_files` 读取代码。
-2. **可逆编辑**。`context_history` 提供 list、search、read、edit、reset_edit。模型能选取历史、加入项目笔记，但不能删掉当前请求，也不能伪造拆散的工具调用。服务商明确拒绝刚编辑的历史时恢复原选择并保留新结果。网络中断不当作历史拒绝。
-3. **提交检查点**。`save_project` 一次提交计划、保留 ID、摘要、文件变化与交付说明。恢复旧版本同时恢复其上下文，形成新版本，不会把后续被撤销的需求重新混入。应用数据由各版本共享，不随源码回滚。
-4. **有界保留**。完整工具批次仅在当次构建有效。下一次可检索的需求/回复对最多 64 轮，序列化上限 24,000 字符，超出时淘汰较早记录。工作集外的对话仍可在项目版本中查看，不能保证模型能找回所有历史。
+1. **按需选取**。构建时，先发所选历史、工作摘要、折叠编号、当前需求和文件清单。模型可用 `search_files` 定位文本、`read_files` 读取代码。工作区「上下文」展示最近的保留项、折叠项、操作事件与用量。
+2. **自主编辑**。[模型工具](../server/agent/tools.ts) `context_history` 提供 list、search、read、edit、reset_edit。前者检索原记录，后两者改变下一次推理看到的完整对话块及摘要。`reset_edit` 全选尚在档的记录并清空临时摘要，不会恢复已淘汰的记录。不能删当前请求、拆工具批次、伪造调用或借读取重放工具。计划与目标规划阶段只开放允许的只读工具，不开放这个编辑器。
+3. **系统辅助**。用户输入「第一轮」「第 123 轮」「turn 7」或「#1」时，自动补回最多 3 条折叠的原始需求，不改变长期选择。裸 # 仅识别 1–99，避免误读颜色值。只检查当前用户输入，不扫描附件或计划。缺失引用会提醒模型不要猜测。该能力与模型主动检索[分开测量](evals.md#自主检索盲测)。
+4. **提交与回退**。[Agent 循环](../server/agent/index.ts)每次推理提供剩余调用、输入和输出预算。未接受的编辑导致本地累计输入超限，或服务商明确拒绝历史时，恢复原选择并保留新增工具结果；不会把断网当作拒绝。`save_project` 提交文件、保留 ID 和摘要，非法记忆选择不覆盖有效视图。恢复旧版本会从对应代码与检查点创建新版本，不混入后续需求；应用数据不随代码回滚。
+5. **有界保留**。[工作记录](../server/agent/history.ts)最多保存 64 对成功需求与回复，按序列化后的 24,000 个 UTF-16 单元另设上限，先到者生效。每条需求最多 4,000、回复 800，独立摘要最多 1,200。即使选中也可能被淘汰，裁剪与截短会写入操作记录。摘要由模型更新，并非每次淘汰都先做无损归纳。附件原文、工具批次不作为可检索历史跨轮保存。
+
+**与参考实现的边界**：更接近 i 的 Web 虚拟工作集，而不是向模型开放 FreeHand 的可写 transcript 文件。没有逐条改写或重排消息、按模型窗口后台压缩、完整工具执行日志或服务重启后恢复推理。页面只挂载最近 20 条，向前分页与模型预算无关。项目版本仍保存在本机 IndexedDB，受浏览器容量与清理策略限制；可以从旧版本找回文字再补充给模型。分享副本不带原对话。
 
 ![上下文检查器](context.png)
 
@@ -79,7 +82,8 @@
 | 接口 | 注册/实现 | 扩展方式 |
 | --- | --- | --- |
 | Provider | [注册表](../server/providers.ts) 和 [接口](../server/agent/provider.ts) | [配置](providers.md) Chat、Responses、Messages，独立地址、Key 和请求头；适配器实现 complete，统一流式事件、调用 ID、usage 和错误类型 |
-| ToolPlugin | [插件目录](../server/plugins/catalog.ts) | 实现 JSON Schema 和 run，注册文件检索、结构提取等插件。模型和 UI 共享同一份启用清单，见[扩展指南](plugins.md) |
+| WorkflowPlugin | [声明式协议](../shared/workflow-plugin.ts) | 聊天创作、手写 JSON 或在线安装。使用时仅生成可检查的草稿并选择模式；不获得工具权限。[快速接入](workflow-plugins.md) |
+| ToolPlugin | [部署注册表](../server/plugins/installed.ts) | 实现 JSON Schema 和 run，注册文件检索、结构提取等插件。模型和 UI 共享同一份启用清单，见[扩展指南](plugins.md) |
 | Renderer | [render.ts](../src/preview/render.ts) | 按优先级添加 supports/render，输出 HTML、样式与脚本，复用同一预览策略、存储和 ZIP 管线 |
 
 默认不强制运行 Planner → Coder → Reviewer。单 Agent 针对简单任务可以一次提交，复杂任务按需读文件、选上下文或修复。只有用户明确选择「目标」时才自动串起多阶段任务。

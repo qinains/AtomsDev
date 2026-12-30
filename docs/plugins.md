@@ -1,5 +1,13 @@
 # 扩展指南 · 选择合适的扩展点
 
+| 要做什么 | 接入位置 | 是否需要部署 |
+| --- | --- | --- |
+| 在聊天里直接创建带参数的命令，从 GitHub 安装或分享给同事 | [工作流插件协议与示例](workflow-plugins.md) | 否，用户审阅后安装到本机 |
+| 把已审核的 JSON 插件放入站内精选 | [静态清单](../public/plugins)和[展示目录](../src/ui/pluginGallery.ts) | 发布静态资源，不改 Agent |
+| 给构建 Agent 增加可调用的工具 | [可信工具注册表](../server/plugins/installed.ts) | 是，需代码审核、构建和重启 |
+
+在线安装的工作流插件只描述**参数、模板和模式**。它不能把自身注册成服务端工具，也不能访问历史、文件、模型密钥或执行脚本。
+
 ## 给输入菜单增加一项能力
 
 输入区「+」从 [composerPlugins.ts](../src/ui/composerPlugins.ts) 读取分组、图标和选项。目标表单、模板、主题只生成**可检查的草稿**；附件进入本地解析器。首页「网页」下的「高级设置」用于选择生成目标，不向草稿追加提示词。若要增加一组常用约束，向任一分组追加：
@@ -62,11 +70,12 @@ export const countFiles: ToolPlugin = {
 }
 ```
 
-在 `server/index.ts` 导入并使用 catalog 的第二个参数即可接入：
+在 [installed.ts](../server/plugins/installed.ts) 导入插件，并向 `installedTools` 增加一项：
 
 ```ts
-import {countFiles} from './plugins/count.js'
-const plugins = catalog(env.ENABLED_PLUGINS, [{label:'统计文件数量',tool:countFiles}])
+import {countFiles} from './count.js'
+// 在 installedTools 数组中添加：
+// { label: '统计文件数量', tool: countFiles },
 ```
 
 若设置了允许清单，请加入新名称。无需修改对话 UI、流式协议或 Agent 循环。内置工具与扩展工具不得重名。工具可同步或异步；异步工具必须遵守 signal，校验参数并限制结果大小。模型可能不选择使用某个工具，验收时应检查注册清单、离线调用与实际工具事件三者，不把可用误当成已执行。
@@ -80,4 +89,4 @@ const plugins = catalog(env.ENABLED_PLUGINS, [{label:'统计文件数量',tool:c
 | 将已有格式转换为网页 | 注册可信 Renderer，输出 HTML、CSS、JS；预览和 ZIP 共用 | [预览测试](../src/preview/preview.test.ts) |
 | 支持新文件类型或 npm 编译 | **不止注册**：需扩展文件白名单、校验、导出清单与隔离编译环境 | 增加构建、预览与导出一致性测试 |
 
-插件是部署方审核过的代码，在进程中运行，并非第三方代码沙箱。浏览器和模型不能提交插件地址或动态安装包；项目文件是工具输入，不会作为服务端插件执行。
+服务端工具是部署方审核过的代码，在进程中运行，并非第三方代码沙箱。服务端不下载用户提供的地址、不动态安装 npm 包，也不执行生成项目或用户工作流中的代码。

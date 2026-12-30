@@ -1,3 +1,5 @@
+import type { WorkflowPlugin } from './shared/workflow-plugin.js'
+
 export type Files = Record<string, string>
 export const screens = {expo:'app/index.tsx',react:'src/App.tsx'} as const
 export type Screen = keyof typeof screens
@@ -38,6 +40,7 @@ export type AgentEvent =
 
 export interface AgentInput {
   prompt:string
+  intent?:'author-plugin'
   mode?:Mode
   goal?:{checks:GoalCheck[]; findings?:GoalFinding[]}
   target?:Target
@@ -56,6 +59,7 @@ export interface AgentInput {
 }
 
 export interface AgentResult {
+  plugin?:WorkflowPlugin
   checks?:GoalCheck[]
   proposal?:string
   files:Files

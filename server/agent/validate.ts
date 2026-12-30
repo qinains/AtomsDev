@@ -28,15 +28,15 @@ function syntaxCheck(source: string, filename: string, globals?: Map<string, boo
     // Separate classic scripts share the same global lexical environment.
     // Catch common duplicate declarations without evaluating generated code.
     if (globals) {
-      const declare = (name: string, lexical: boolean) => {
+      const registerGlobal = (name: string, lexical: boolean) => {
         if (globals.has(name) && (lexical || globals.get(name))) throw new Error('Duplicate global: ' + name)
         globals.set(name, lexical)
       }
       for (const node of ast.body) {
         if (node.type === 'VariableDeclaration') {
-          for (const { id } of node.declarations) if (id.type === 'Identifier') declare(id.name, node.kind !== 'var')
+          for (const { id } of node.declarations) if (id.type === 'Identifier') registerGlobal(id.name, node.kind !== 'var')
         } else if (node.type === 'ClassDeclaration' || node.type === 'FunctionDeclaration') {
-          declare(node.id.name, node.type === 'ClassDeclaration')
+          registerGlobal(node.id.name, node.type === 'ClassDeclaration')
         }
       }
     }

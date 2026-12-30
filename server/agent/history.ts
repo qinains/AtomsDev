@@ -1,4 +1,4 @@
-// Adapted design: qinains/i.lninl.com crates/agent/src/folding/working.rs
+// Adapted design: https://github.com/qinains/i/blob/main/crates/agent/src/folding/working.rs
 // and Microsoft FreeHand's editable working context. IDs address complete
 // exchanges, never individual call/result rows. Editing cannot replay tools.
 import type { Emit, Message, ToolCall } from './provider.js'

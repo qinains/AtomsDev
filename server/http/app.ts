@@ -40,13 +40,19 @@ async function body(req:IncomingMessage,res:ServerResponse,limit=maxBytes) {
   return JSON.parse(Buffer.concat(parts).toString())
 }
 async function readInput(req:IncomingMessage,res:ServerResponse) {
-  const {attachments=[],...payload} = await body(req,res,2*1024*1024)
+  const raw = await body(req,res,2*1024*1024)
+  const {attachments=[],...payload} = raw
   if(Buffer.byteLength(JSON.stringify(payload))>maxBytes || !validAttachments(attachments)) return null
-  const {prompt,files={},state,providerId,mode='build',target='app',plan,goal} = payload
-  if(!['plan','build','goal'].includes(mode) || !['web','app',...screenIds].includes(target)) return null
-  if(plan!==undefined && (mode!=='build'||typeof plan!=='string'||!plan.trim()||plan.length>2000)) return null
+  const {prompt,files={},intent,state,providerId,mode='build',target='app',plan,goal} = payload
   if (typeof prompt!=='string' || !prompt.trim() || prompt.length>4000 ||
     !files || typeof files!=='object' || Array.isArray(files)) return null
+  if(intent!==undefined) {
+    if(intent!=='author-plugin' || Object.keys(files).length ||
+      Object.keys(raw).some(key=>!['intent','prompt','files','providerId'].includes(key))) return null
+    return {intent,prompt:prompt.trim(),files,providerId}
+  }
+  if(!['plan','build','goal'].includes(mode) || !['web','app',...screenIds].includes(target)) return null
+  if(plan!==undefined && (mode!=='build'||typeof plan!=='string'||!plan.trim()||plan.length>2000)) return null
   checkSize(files,target)
   if(!validGoalRequest({mode,goal,plan,files})) return null
   return {prompt:prompt.trim(),files,state,providerId,attachments,mode,target,plan,goal}
@@ -123,7 +129,7 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
   if (!providers.manifest.providers.length) return json(res,503,{code:'unconfigured',message:'服务端未配置模型密钥。'})
   const connection=providers.resolve(providerId)
   if (!connection) return json(res,400,{message:'所选模型不可用，请刷新后选择其他模型。'})
-  if(!connection.vision && task.attachments.some(a=>a.kind==='image')) {
+  if(!connection.vision && task.attachments?.some(a=>a.kind==='image')) {
     return json(res,400,{message:'当前模型不支持图片，请切换模型或移除图片。'})
   }
   if(id && pool.full) return json(res,429,{message:'请求繁忙，请稍后再试。'})
@@ -167,7 +173,7 @@ async function handle(req:IncomingMessage,res:ServerResponse,config:Config,run:R
   res.setHeader('Referrer-Policy','no-referrer')
   res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()')
   // srcdoc inherits these directives; the renderer applies an additional, stricter CSP.
-  res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src data: blob:")
+  res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self' https://raw.githubusercontent.com; frame-ancestors 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src data: blob:")
   if (path==='/api/config') return json(res,200,{...config.providers.manifest,tools:config.tools})
   if (path==='/api/generate') return generate(req,res,config,run,pool)
   const route=/^\/api\/shares(?:\/([\w-]{24}))?$/.exec(path)
@@ -175,9 +181,10 @@ async function handle(req:IncomingMessage,res:ServerResponse,config:Config,run:R
   const shared=/^\/s\/[\w-]{24}$/.test(path)
   if(shared) res.setHeader('X-Robots-Tag','noindex, nofollow')
   const file = path==='/'||shared?'/index.html':path
+  const plugin = /^\/plugins\/[a-z][a-z0-9-]{1,23}\.json$/.test(file)
   if ((req.method==='GET'||req.method==='HEAD') &&
-      /^\/(?:index\.html|mark\.svg|assets\/[a-zA-Z0-9._-]+)$/.test(file)) {
-    const type = mime[file.split('.').pop()!]
+      (plugin || /^\/(?:index\.html|mark\.svg|assets\/[a-zA-Z0-9._-]+)$/.test(file))) {
+    const type = plugin ? 'application/json; charset=utf-8' : mime[file.split('.').pop()!]
     const bytes = type && await readFile('dist'+file).catch(()=>null)
     if (bytes) {
       res.writeHead(200,{'Content-Type':type,

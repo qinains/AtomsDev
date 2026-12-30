@@ -1,0 +1,296 @@
+{
+  "suite": "869f79f973c74dd31bfcac2fc57f5063ad55b37021fc133e0c7e948c4daf14e3",
+  "group": "product",
+  "ids": [
+    "meditation",
+    "ledger",
+    "spreadsheet",
+    "vision",
+    "memory",
+    "repair"
+  ],
+  "repeats": 1,
+  "provider": "deepseek-responses",
+  "model": "deepseek-flash",
+  "protocol": "responses",
+  "revision": "0b76d9d2104785c70c7b8974dfa3ef962480b153",
+  "started": "2026-12-30T11:52:59.301Z",
+  "tools": [
+    "context_history",
+    "read_files",
+    "save_project",
+    "search_files",
+    "inspect_structure"
+  ],
+  "repair": false,
+  "runs": [
+    {
+      "id": "meditation",
+      "trial": 1,
+      "input": 7924,
+      "output": 8246,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 26256,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 79
+        }
+      ],
+      "manualReview": "在手机宽度下检查主要操作是否易触达，计时读数是否清晰，视觉节奏是否适合冥想。"
+    },
+    {
+      "id": "ledger",
+      "trial": 1,
+      "input": 1891,
+      "output": 4108,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 11886,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 152
+        }
+      ],
+      "manualReview": "核对收支类型和余额层次是否清晰，长备注、小屏和空列表是否易读。"
+    },
+    {
+      "id": "spreadsheet",
+      "trial": 1,
+      "input": 1911,
+      "output": 3089,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 8525,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 104
+        }
+      ]
+    },
+    {
+      "id": "vision",
+      "trial": 1,
+      "input": 2123,
+      "output": 1936,
+      "repairs": 0,
+      "turns": 1,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 6386,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 68
+        }
+      ],
+      "manualReview": "人工对照参考图检查插画、配色、字体和间距；自动检查仅覆盖文案、相对布局与按钮交互，不代表像素级还原。"
+    },
+    {
+      "id": "memory",
+      "trial": 1,
+      "input": 60878,
+      "output": 8049,
+      "repairs": 0,
+      "turns": 4,
+      "status": "fail",
+      "reason": "budget",
+      "ms": 32392,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 211
+        },
+        {
+          "actions": [
+            "memory"
+          ],
+          "keptPrior": [
+            1
+          ],
+          "archived": 2,
+          "noteChars": 277
+        },
+        {
+          "actions": [
+            "memory"
+          ],
+          "keptPrior": [
+            1,
+            2
+          ],
+          "archived": 3,
+          "noteChars": 286
+        },
+        {
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "repair",
+      "trial": 1,
+      "input": 3965,
+      "output": 1077,
+      "repairs": 0,
+      "turns": 1,
+      "seedFailure": "runtime",
+      "status": "pass",
+      "reason": "ok",
+      "ms": 5849,
+      "diagnostics": {
+        "seed": {
+          "runtime": {
+            "kind": "TypeError",
+            "line": 52,
+            "column": 60
+          },
+          "oracle": {
+            "kind": "AssertionError",
+            "source": "long.mjs:85"
+          }
+        }
+      },
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 111
+        }
+      ]
+    }
+  ],
+  "browser": "156.0.8078.4",
+  "summary": {
+    "total": 6,
+    "valid": 6,
+    "pass": 5,
+    "fail": 1,
+    "error": 0,
+    "passRate": 0.8333333333333334,
+    "firstPassRate": 0.8333333333333334,
+    "repairRate": 0,
+    "p50Ms": 8525,
+    "p95Ms": 32392,
+    "input": 78692,
+    "output": 26505,
+    "byCase": {
+      "meditation": {
+        "total": 1,
+        "valid": 1,
+        "pass": 1,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 26256,
+        "p95Ms": 26256,
+        "input": 7924,
+        "output": 8246
+      },
+      "ledger": {
+        "total": 1,
+        "valid": 1,
+        "pass": 1,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 11886,
+        "p95Ms": 11886,
+        "input": 1891,
+        "output": 4108
+      },
+      "spreadsheet": {
+        "total": 1,
+        "valid": 1,
+        "pass": 1,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 8525,
+        "p95Ms": 8525,
+        "input": 1911,
+        "output": 3089
+      },
+      "vision": {
+        "total": 1,
+        "valid": 1,
+        "pass": 1,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 6386,
+        "p95Ms": 6386,
+        "input": 2123,
+        "output": 1936
+      },
+      "memory": {
+        "total": 1,
+        "valid": 1,
+        "pass": 0,
+        "fail": 1,
+        "error": 0,
+        "passRate": 0,
+        "firstPassRate": 0,
+        "repairRate": 0,
+        "p50Ms": 32392,
+        "p95Ms": 32392,
+        "input": 60878,
+        "output": 8049
+      },
+      "repair": {
+        "total": 1,
+        "valid": 1,
+        "pass": 1,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 5849,
+        "p95Ms": 5849,
+        "input": 3965,
+        "output": 1077
+      }
+    }
+  }
+}

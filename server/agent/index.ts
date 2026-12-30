@@ -10,6 +10,7 @@ import { toolsFor, type ToolPlugin, type Workspace } from './tools.js'
 import { checkSize } from './validate.js'
 import { planning } from './planning.js'
 import { goalContext, goalPlanning, validGoalRequest } from './goal.js'
+import { authorPlugin } from '../plugins/author.js'
 export { AgentError } from './errors.js'
 
 const instructions = `You are a product designer and engineer. Build the requested interactive app, not an explanation, a code sample or an image. Use the user's language for UI, milestones and reply. Default to Chinese when unclear.
@@ -44,12 +45,14 @@ export interface AgentPlugins {
 
 export async function generate(input: AgentInput, notify: Emit, plugins: AgentPlugins = {}): Promise<AgentResult> {
   const { prompt, signal } = input
+  signal.throwIfAborted()
+  const provider = plugins.provider ?? adapters[input.protocol ?? 'chat'](input)
+  if (input.intent !== undefined) return authorPlugin(input, provider, notify)
   const goalOnly = input.mode === 'goal' && input.goal === undefined
   const planOnly = input.mode === 'plan' || goalOnly
   const planner = goalOnly ? goalPlanning : planning
   const terminal = goalOnly ? 'propose_goal' : planOnly ? 'propose_plan' : 'save_project'
   const runtime = input.target === 'expo' || input.target === 'react' ? input.target : 'app'
-  signal.throwIfAborted()
   checkSize(input.files, input.target ?? 'app')
   if (!validGoalRequest(input)) throw new AgentError('validation')
   const goal = input.goal ? goalContext(input.goal) : undefined
@@ -64,7 +67,6 @@ export async function generate(input: AgentInput, notify: Emit, plugins: AgentPl
     }
     notify(event)
   }
-  const provider = plugins.provider ?? adapters[input.protocol ?? 'chat'](input)
   const history = new WorkingHistory(input.state, emit)
   const workspace: Workspace = { files: { ...input.files }, history, emit, signal }
   const registry = new Map<string, ToolPlugin>()

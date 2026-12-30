@@ -24,6 +24,7 @@ function delay(ms:number,signal:AbortSignal) {
 
 interface RunOptions {
   id:string; resume:boolean; providerId?:string; attachments?:Attachment[]
+  intent?:AgentInput['intent']
   mode?:Mode; target?:Target; plan?:string; goal?:AgentInput['goal']
 }
 

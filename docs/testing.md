@@ -34,18 +34,18 @@ npm run verify
 npm run coverage
 ```
 
-`verify` 依次运行离线单元/集成测试、严格类型检查和生产构建、Chromium 端到端测试、27 项[评测器自测](evals.md)。CI 在 push 和 PR 时执行同样的检查。端到端脚本绑定随机本机端口，使用临时分享存储，服务端模型密钥留空。浏览器测试替换生成响应，但使用真实页面、存储、iframe、归档和分享 HTTP 服务。
+`verify` 依次运行离线单元/集成测试、严格类型检查和生产构建、Chromium 端到端测试、38 项[评测器自测](evals.md)。CI 在 push 和 PR 时执行同样的检查。端到端脚本绑定随机本机端口，使用临时分享存储，服务端模型密钥留空。浏览器测试替换生成响应，但使用真实页面、存储、iframe、归档和分享 HTTP 服务。
 
 ### 源码覆盖率
 
-目标模式交付时的本地基线：**167 项单元与集成测试 + 89 项浏览器测试**，无跳过。下表来自 Node 26 + Chromium 的同一次合并采集；每次提交以对应的 CI 报告为准。评测器自测及真实模型抽测均不参与工作室源码覆盖率采集。
+工作流插件交付时的本地基线：**198 项单元与集成测试 + 98 项浏览器测试**，无跳过。下表来自 Node 26 + Chromium 的同一次合并采集；每次提交以对应的 CI 报告为准。评测器自测及真实模型抽测均不参与工作室源码覆盖率采集。
 
 | 指标 | 已执行 / 总数 | 覆盖率 |
 | --- | ---: | ---: |
-| 行 | 2430 / 2446 | 99.34% |
-| 语句 | 3041 / 3104 | 97.97% |
-| 函数 | 648 / 658 | 98.48% |
-| 分支 | 2886 / 2992 | 96.45% |
+| 行 | 2808 / 2824 | 99.43% |
+| 语句 | 3517 / 3585 | 98.10% |
+| 函数 | 750 / 763 | 98.29% |
+| 分支 | 3258 / 3377 | 96.47% |
 
 另跑 `npm run coverage`，任何测试失败或**行、语句、函数、分支任一低于 95%** 都会使检查失败。两次运行的是同一批用例，不能把数量相加。打开 `.local/coverage/index.html` 查看每个文件未命中的行和分支；机器可读结果在同目录的 `coverage-summary.json` 和 `coverage-final.json`。也可在 [CI](https://github.com/qinains/AtomsDev/actions/workflows/check.yml) 查看本次提交的 Summary 或下载 `source-coverage`（保留 14 天）。
 
@@ -67,6 +67,8 @@ npm run coverage
 | [服务端模型配置](../server/http/providers.test.ts) 与 [真实回环上游](../server/http/provider-wire.test.ts) | ID 白名单、默认值、敏感字段隔离、错误配置、User-Agent 和环境变量头、三协议完整生成、共享配额 |
 | [模型切换](../scripts/providers.test.mjs) | 选择持久化、不同协议复用同型号、双标签页接回原模型、失效选项回退与移动端交互 |
 | [输入插件](../scripts/composer-menu.test.mjs) 与 [计划流程](../scripts/planning.test.mjs) | 工具不覆盖草稿、网页高级设置、手机菜单定位、刷新保留计划、编辑确认、放弃、已有应用继续可用 |
+| [插件中心](../scripts/plugin-center.test.mjs) · [在线安装](../src/workflow-registry.test.ts) · [模型创作](../server/plugins/author.test.ts) | 命令解析、权限预览、URL 白名单和下载上限、显式安装与更新、跨标签冲突、取消、停用、卸载、草稿不自动发送 |
+| [上下文管理](../server/agent/history.test.ts) · [自主检索](../scripts/eval/context.test.mjs) | 折叠检索、显式引用、拒绝与回滚、转义后长度限制、临时工具隔离、真实盲测不把系统召回算作主动检索 |
 | [只读计划](../server/agent/planning.test.ts) | 工具允许清单、禁止构建副作用、拒绝无效计划、取消、确认后只向本轮模型传递计划 |
 | [文档](../scripts/documents.test.mjs)、[附件交互](../scripts/attachments.test.mjs) 和 [服务端校验](../server/http/attachments.test.ts) | PDF 同源 Worker、Office 正文、拖放与粘贴、截断和预览、图片格式与尺寸、模型识图能力、失败移除、重连接回、完成后清理 |
 | [校验](../server/agent/validate.test.ts) | 文件清单、依赖、按钮和脚本语法、内联事件处理器 |

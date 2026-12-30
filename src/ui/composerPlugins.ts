@@ -1,4 +1,4 @@
-import { ClipboardList, CodeXml, Globe2, Hammer, LayoutTemplate, Palette, PanelsTopLeft, Paperclip, SlidersHorizontal, Smartphone, Target } from 'lucide-react'
+import { ClipboardList, CodeXml, Globe2, Hammer, LayoutTemplate, Palette, PanelsTopLeft, Paperclip, Puzzle, SlidersHorizontal, Smartphone, Target } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { AppProps } from '../contract'
 
@@ -32,6 +32,7 @@ export type ComposerPlugin = {label:string; icon:LucideIcon} & (
   | {kind:'attachment'}
   | {kind:'goal'}
   | {kind:'webSettings'}
+  | {kind:'plugins'}
   | {kind:'choices'; prefix:string; options:PromptChoice[]}
 )
 
@@ -55,5 +56,6 @@ export const composerPlugins: ComposerPlugin[][] = [
       {label:'深色科技',description:'深蓝底色搭配青色高亮，清晰呈现关键数据。',colors:['#16203b','#587edb','#47ede4']},
     ]},
     {label:'高级设置',icon:SlidersHorizontal,kind:'webSettings'},
+    {label:'插件中心',icon:Puzzle,kind:'plugins'},
   ],
 ]

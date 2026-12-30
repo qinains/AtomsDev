@@ -47,7 +47,52 @@ npm run eval:ai -- --suite product --case meditation --repeat 3 --repair --live 
 
 每完成一题就更新报告。若中途终止，已完成的记录仍可检查，但不能拿缺题的报告判定漂移。视图证据是可选项：`--evidence` 在 `.local/evals/<名字>/` 写入初始预览和参考图，截图在交互前采集，不是通过证明。报告中的 `manualReview` 是待复核问题，不计为自动通过。不要将未经检查的截图直接公开。
 
-## 产品实测记录
+## 自主检索盲测
+
+十轮题即使通过，也不一定是主动检索：第一轮可能始终在工作集，或者被系统按编号召回。为此增加了独立的 [retrieve 场景](../scripts/eval/context.mjs)。从三轮历史检查点开始，原编号只存在于折叠的第二轮，当前代码、可见对话、摘要均不含答案。用户说「按之前约定」，不提供轮次、工具名或编号。必须满足两个条件：
+
+1. 存在模型发起的 `context_history` 读取或编辑动作。仅保存摘要（memory）或系统按轮次补回（recall）不计。
+2. 在隔离浏览器连续点击东区、西区、东区，三次输出都符合旧约定。仅做检索而没有正确实现不算通过。
+
+```bash
+AI_PROVIDERS_FILE=deploy/providers.deepseek.json npm run eval:ai -- \
+  --suite context --provider deepseek-responses --repeat 3 --max-tasks 3 --live --out retrieval
+```
+
+使用同一 DeepSeek Responses 配置和同一题集指纹，无额外修复。下表来自各次报告的 `runs[].context`。只记录动作名、ID、条数和摘要长度，不记录工具参数或笔记正文。
+
+| 版本 | 实测 | 三次运行观察 |
+| --- | --- | --- |
+| [2549c9d](evidence/context-responses-v1.json) | 2/3 | 两次搜索或读取成功。第三次只保存了记忆，没有查询，两个按钮返回空文本。 |
+| [0b76d9d](evidence/context-responses-v2.json) | 3/3 | 在工作视图显式列出折叠编号并提示按需查找。两次 read，另一次 list 通过摘录获取约定，三次都保留了第二轮；没有系统按编号召回。 |
+
+这验证了**具备并实际使用**自主检索能力，不保证每次都会用。重复次数少，且 Agent 版本变化，不能据此推断底层模型变强。评测从合成检查点启动，不测长时间运行时的存储容量。
+
+## 产品复测与离线复验
+
+下列四次均用相同的六题、原始断言、每题一次、不开启额外修复。保留所有结果，不以最佳值替代最近一次。
+
+| 报告 | 通过 | 十轮修改 | 未通过的场景 |
+| --- | ---: | --- | --- |
+| [首次](evidence/product-responses-v1.json) | 4/6 | 终态断言失败 | 计时器运行异常、十轮修改 |
+| [增加诊断](evidence/product-responses-v2.json) | 5/6 | 通过 | 计时器读数在 aria-hidden 祖先下，无法按角色访问 |
+| [补充可访问性校验](evidence/product-responses-v3.json) | 3/6 | 通过 | 计时器选择器歧义、记账重载时重复换算金额、参考图标签位置错误 |
+| [工作集提示调整](evidence/product-responses-v4.json) | 5/6 | 第 4 轮预算耗尽 | 未完成十轮修改，不是终态算错或已证实遗忘 |
+
+第二次的失败候选，仅去掉计时器祖先的 aria-hidden 后原检查通过，已经增加[静态检查回归](../server/agent/validate.test.ts)。第三次计时器同时保留了禁用的「开始」和可用的「继续」，原检查匹配两个按钮而失败。单独用精确「继续」复验通过，说明这里有**评测器歧义**；原始结果仍记失败。第四次计时器按原检查通过。各次生成物不同，不能把这些新发现归因到没有保留源码的首次失败。
+
+加 `--save-candidates` 可选择保留进入验收的合成用例源码快照，默认关闭。目录位于被 Git 忽略的 `.local/evals/<名字>/`，候选文件按 0600 写入，不随报告发布。诊断仅保留错误类别、可用的 srcdoc 坐标和断言位置。故障题 `seed` 的运行异常是预期行为。
+
+```bash
+# 首次生成需模型额度，注意使用尚未存在的报告名
+npm run eval:ai -- --suite product --case meditation --live --out timer --save-candidates
+# 重放同一份候选，不调用模型：参数依次为报告名、题目、轮次、阶段
+npm run eval:replay -- timer meditation 1 initial
+```
+
+阶段可取 seed、initial、repaired，默认 1 / initial。离线只重放浏览器交互，不重放模型的选取决策，不能替代自主检索判定。需要对照图片时另加 `--evidence`。
+
+## 首次产品实测明细
 
 版本 [e5dfe35](https://github.com/qinains/AtomsDev/commit/e5dfe35)，`deepseek-flash`，Responses 协议。真实推理、每题一次、15 次 Agent 任务，不启用额外修复。**4/6 题通过，2 题失败，0 项环境异常**。[逐题原始报告](evidence/product-responses-v1.json)包含用量、浏览器版本和评测集指纹。
 

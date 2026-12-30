@@ -76,6 +76,12 @@ test('production wiring serves the shell, applies plugin and quota config, and s
     'TRUST_PROXY=1', 'MINUTE_RUNS_PER_IP=1', 'QUOTA_FILE=data/ledger.json',
   ].join('\n'))
   await mkdir(join(dir, 'dist/assets'), { recursive: true })
+  await mkdir(join(dir, 'dist/plugins'))
+  await writeFile(join(dir, 'dist/plugins/check-ui.json'), '{"schema":1}')
+  for (const bad of ['A.json', 'x.json', 'private.file.json', 'long-' + 'a'.repeat(20) + '.json', 'tool.js']) {
+    await writeFile(join(dir, 'dist/plugins', bad), 'private-data')
+  }
+  await writeFile(join(dir, 'dist/assets/other.json'), 'private-data')
   await writeFile(join(dir, 'dist/index.html'), '<main>App shell</main>')
   await writeFile(join(dir, 'dist/assets/main.js'), 'window.ready=true')
   const probe = createServer()
@@ -97,6 +103,16 @@ test('production wiring serves the shell, applies plugin and quota config, and s
   assert.match(shell.headers.get('x-robots-tag')!, /noindex/)
   assert.equal(shell.headers.get('cache-control'), 'no-cache')
   assert.equal(shell.headers.get('x-content-type-options'), 'nosniff')
+  const connect = shell.headers.get('content-security-policy')!.split(';').map(s => s.trim()).find(s => s.startsWith('connect-src'))
+  assert.equal(connect, "connect-src 'self' https://raw.githubusercontent.com")
+  const preset = await fetch(base + '/plugins/check-ui.json?version=1')
+  assert.equal(preset.headers.get('content-type'), 'application/json; charset=utf-8')
+  assert.equal(preset.headers.get('cache-control'), 'no-cache')
+  assert.deepEqual(await preset.json(), { schema: 1 })
+  for (const path of ['plugins/A.json', 'plugins/x.json', 'plugins/private.file.json',
+    'plugins/long-' + 'a'.repeat(20) + '.json', 'plugins/tool.js', 'assets/other.json', 'plugins/missing.json']) {
+    assert.equal((await fetch(base + '/' + path)).status, 404, path)
+  }
   const asset = await fetch(base + '/assets/main.js?v=2', { method: 'HEAD' })
   assert.match(asset.headers.get('cache-control')!, /immutable/)
   assert.match(asset.headers.get('content-type')!, /javascript/)

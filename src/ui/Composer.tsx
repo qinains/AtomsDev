@@ -5,6 +5,8 @@ import { PlanReview } from '../PlanReview'
 import { ComposerMenu, type MenuAnchor } from './ComposerMenu'
 import { goalLimit, modeOptions, resumeNotice, targetOptions } from './composerPlugins'
 import { useAttachments } from './Attachments'
+import { pluginCommand, type PluginEntry } from '../workflow-plugins'
+import { PluginCenter } from './PluginCenter'
 
 export function when(timestamp: number) {
   return new Date(timestamp).toLocaleString('zh-CN', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'})
@@ -52,6 +54,7 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
   const { project, run, draft, setDraft, submit, model, current } = app
   useTabDraft(app)
   const [menu,open]=useState<MenuAnchor|null>(null)
+  const [entry,showPlugins]=useState<PluginEntry|null>(null)
   const planning=app.mode==='plan'
   const goal=app.mode==='goal'
   const mode=modeOptions[app.mode]
@@ -73,10 +76,14 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
     </div>
     <Problem app={app}/>
   </>
-  const ready=online && !run && !attachments.blocked && draft.trim().length>0 && draft.length<=4000
+  const command=pluginCommand(draft)
+  const pluginsAvailable=!app.proposal && !attachments.blocked && !app.attachments.length
+  const ready=!run && !attachments.blocked && draft.trim().length>0 && draft.length<=4000 &&
+    (command ? pluginsAvailable && (online || command.kind!=='author') : online)
   const send = () => {
     if (!ready) return
-    if (app.proposal) app.review(true)
+    if (command) showPlugins(command)
+    else if (app.proposal) app.review(true)
     else submit(draft.trim())
   }
   const last = (run?.events || current?.events)?.findLast(e=>e.type==='usage')
@@ -99,6 +106,9 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
           document.getElementById('idea')?.focus()
         }}><MousePointerClick size={15}/>填入示例：点击计数器</button>}
       {attachments.tray}
+      {command && !run && <small className="plugin-command-hint">{!pluginsAvailable
+        ? '请先移除附件或处理待确认计划，再使用插件命令。'
+        : command.kind==='author' ? '将使用所选模型创建插件，不发送项目内容。' : '打开插件中心，不会直接生成应用。'}</small>}
       {goal && !run && <div id="goal-notice" className="goal-notice" role="note">
         <Target size={15}/><span><strong>{goalLimit}</strong> · 拆解验收项、构建，在隔离浏览器自动验收。失败时修复一次并复验，无法判断的项目标为待确认。{resumeNotice}</span>
       </div>}
@@ -141,6 +151,8 @@ export function Composer({ app, inspect }: {app:AppProps; inspect?:()=>void}) {
     </form>
     <Problem app={app} ready={ready} retry={send}/>
     {attachments.dialog}
-    {menu && !run && <ComposerMenu target={menu} app={app} hasImages={attachments.hasImages} chooseFile={attachments.chooseFile} close={()=>open(null)}/>}
+    {menu && !run && <ComposerMenu target={menu} app={app} hasImages={attachments.hasImages} chooseFile={attachments.chooseFile}
+      showPlugins={pluginsAvailable?()=>showPlugins({kind:'browse'}):undefined} close={()=>open(null)}/>}
+    {entry && !run && <PluginCenter app={app} entry={entry} close={()=>showPlugins(null)}/>}
   </>
 }
