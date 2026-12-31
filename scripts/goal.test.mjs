@@ -77,7 +77,10 @@ test('real sandbox failure triggers exactly one repair with the frozen plan, the
 })
 
 test('ordinary edits recheck proven behavior, preserve a lost feature after reload and let the user retire it',async t=>{
-  const {page,calls}=await start(t,(_,n)=>done(n===1?plan:counter(n===3?2:1)))
+  const {page,calls}=await start(t,(_,n)=>done(n===1?plan:{...counter(n===3?2:1),state:{
+    turns:[{id:n-1,request:'修改',reply:'ok'}],keep:[],note:'',
+    rules:[{key:'步长',value:n===2?'一':'二',pinned:true,turn:n-1}],
+  }}))
   const input=page.locator('#idea')
   const watch=page.getByRole('group',{name:'持续验收设置'})
   await watch.getByText('后续自动复验 1 项').waitFor()
@@ -99,6 +102,7 @@ test('ordinary edits recheck proven behavior, preserve a lost feature after relo
   assert.equal(calls.length,3)
   let record=await saved(page)
   assert.equal(record.versions[1].regression.findings[0].status,'fail')
+  assert.equal(record.versions[1].events.find(e=>e.type==='trace' && e.stage==='regression').outcome,'failed')
   assert.equal(record.versions[0].goal.phase,'complete')
   await input.fill('已有草稿')
   const repair=page.getByRole('button',{name:'填入修复建议'})
@@ -128,6 +132,11 @@ test('ordinary edits recheck proven behavior, preserve a lost feature after relo
   assert.equal(record.versions[2].regression.items[0].from,1)
   await page.locator('.checkpoint').first().getByText('恢复').click()
   await watch.getByText('后续自动复验 1 项').waitFor()
+  await page.reload()
+  await page.getByTitle('上下文',{exact:true}).click()
+  await page.getByText('项目规则 · 1 / 12').click()
+  await page.getByText('步长 · 手动固定 · #1').waitFor()
+  assert.equal(await page.locator('.audit').getByText('一',{exact:true}).count(),1)
   assert.equal(calls.length,5)
 })
 

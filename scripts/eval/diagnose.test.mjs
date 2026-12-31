@@ -7,7 +7,7 @@ import { diagnose, observeContext } from './diagnose.mjs'
 
 test('model actions, automatic context events and effective prior selections are distinct, with no free text', async () => {
   const turns = []
-  const state = { turns: [{ id: 1 }, { id: 2 }, { id: 3 }], keep: [1, 3], note: 'secret' }
+  const state = { turns: [{ id: 1 }, { id: 2 }, { id: 3 }], keep: [1, 3], note: 'secret', rules: [{key:'private',value:'secret'}] }
   const result = await observeContext(turns, async record => {
     record({ type: 'context', action: 'search', detail: 'secret' })
     record({ type: 'context', action: 'recall', detail: 'secret' })
@@ -16,7 +16,7 @@ test('model actions, automatic context events and effective prior selections are
     return { state }
   })
   assert.equal(result.state, state)
-  assert.deepEqual(turns, [{ actions: ['search', 'recall'], keptPrior: [1], archived: 3, noteChars: 6 }])
+  assert.deepEqual(turns, [{ actions: ['search', 'recall'], keptPrior: [1], archived: 3, noteChars: 6, ruleCount: 1 }])
 })
 
 let browser

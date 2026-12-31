@@ -20,7 +20,7 @@ export const pendingPlanHint='请先确认构建或放弃计划，再恢复版�
 const Steps=memo(function Steps({events, live}: {events: AgentEvent[]; live?:boolean}) {
   const [expanded,setExpanded]=useState(Boolean(live))
   const rows = events.filter((e,i)=>{
-    if (e.type==='usage' || e.type==='delta') return false
+    if (e.type==='usage' || e.type==='delta' || e.type==='trace') return false
     const next = events[i+1]
     return !(e.type==='status' && next?.type==='status' && e.text.split(' · ')[0]===next.text.split(' · ')[0])
   })

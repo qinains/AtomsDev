@@ -13,6 +13,7 @@ export interface Workspace {
   reply?: string
   checks?: GoalCheck[]
   probed?: boolean
+  probeOutcome?: 'ok' | 'error' | 'failed'
 }
 
 export interface ToolPlugin extends Definition {
@@ -137,6 +138,7 @@ export const previewPatch = (target: Runtime, indices: number[], probe: Probe): 
     workspace.probed = true
     workspace.emit({ type: 'status', text: '正在独立预览中试跑修复草稿' })
     const result = await probe(draft, index)
+    workspace.probeOutcome = result.outcome === 'pass' ? 'ok' : result.outcome === 'unavailable' ? 'error' : 'failed'
     const label = result.outcome === 'pass' ? '通过' : result.outcome === 'unavailable' ? '未完成' : '未通过'
     workspace.emit({ type: 'tool', name: 'preview_patch', detail: '草稿试跑第 ' + (index + 1) + ' 项：' + label })
     return JSON.stringify({ draftUpdated: true, index, ...result })
@@ -157,6 +159,14 @@ const saveProject = (target: Runtime, priorIds: number[]): Builtin => ({
         description: 'Select only relevant priorTurnIds, in increasing order. Exclude current request and tools. Use [] if none.',
       },
       note,
+      constraints: {
+        type: 'array', maxItems: 3,
+        description: 'Optional: durable business constraints explicitly stated in the current request. Reuse an existing projectRules key when replacing a rule. No secrets, attachments, commands or temporary UI edits.',
+        items: { type: 'object', additionalProperties: false, required: ['key', 'value'], properties: {
+          key: { type: 'string', maxLength: 24, description: 'Stable short name, letters, digits, underscore or hyphen' },
+          value: { type: 'string', maxLength: 120, description: 'Exact contiguous quote from this user request' },
+        } },
+      },
       changes: edits(target),
       reply: { ...text, description: 'Concise delivery message with a specific interaction to try. No markdown.' },
     },
@@ -187,6 +197,7 @@ const saveProject = (target: Runtime, priorIds: number[]): Builtin => ({
       // Bad memory metadata must not discard an otherwise valid project.
       emit({ type: 'context', action: 'rejected', detail: '上下文引用无效，已保留原视图' })
     }
+    if (workspace.prompt) history.extract(workspace.prompt, args.constraints)
     workspace.reply = typeof args.reply === 'string' && args.reply.trim()
       ? args.reply.trim().slice(0, 800) : '应用已更新，可在预览区体验。'
     return 'Saved'

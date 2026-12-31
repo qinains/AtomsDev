@@ -12,10 +12,12 @@ test('a failed draft probe informs a correction in the same repair run, followed
   const { generate } = await tsImport('../server/agent/index.ts', import.meta.url)
   const checks = [{ title: '加一', steps: [{ action: 'click', target: '加一' }, { action: 'visible', target: '1' }] }]
   const path = 'index.html'
-  const save = changes => ['save_project', { plan: [], changes, keep: [], note: '', reply: 'ok' }]
+  const save = changes => ['save_project', { plan: [], changes, keep: [], note: '', reply: 'ok',
+    constraints: [{ key: '计数', value: '点击加一后显示 1' }] }]
   const calls = []
   const provider = {
-    async complete({ messages, tools }) {
+    async complete({ messages, tools, emit }) {
+      emit({ type: 'usage', input: 250, output: 100 })
       const responses = [
         ['propose_goal', { checks, suggestion: '' }],
         save([{ path, content: '<p id="n">0</p><button onclick="document.getElementById(&quot;n&quot;).textContent=2">加一</button>' }]),
@@ -43,7 +45,7 @@ test('a failed draft probe informs a correction in the same repair run, followed
   })
   await page.goto('http://127.0.0.1:' + server.address().port)
   await page.getByText('体验自动验收', { exact: true }).click()
-  await page.locator('#idea').fill('点击加一后显示 1')
+  await page.locator('#idea').fill('点击加一后显示 1\n记住：初始值=0')
   await page.getByTitle('发送需求').click()
   await page.locator('.checkpoint').waitFor({ timeout: 25000 })
   assert.deepEqual(feedback, [{ outcome: 'missing', completed: 1 }])
@@ -51,4 +53,16 @@ test('a failed draft probe informs a correction in the same repair run, followed
   assert.ok(calls[3].messages.some(m => m.role === 'tool' && m.content.includes('"outcome":"missing"')))
   assert.deepEqual(await page.locator('.goal-outcome').allTextContents(), ['通过'])
   assert.equal(await page.locator('body > iframe').count(), 0)
+  await page.reload()
+  await page.getByTitle('上下文', { exact: true }).click()
+  await page.getByText('项目规则 · 2 / 12').click()
+  await page.getByText('初始值 · 手动固定 · #1').waitFor()
+  await page.getByText('计数 · AI 摘录 · #1').waitFor()
+  await page.getByText('执行追踪 · 10 条').click()
+  const trace = page.locator('.audit').last()
+  assert.match(await trace.innerText(), /修复 #1 · 试跑草稿\s+未通过/)
+  assert.match(await trace.innerText(), /输入 250 \/ 输出 100/)
+  assert.match(await trace.innerText(), /目标验收 #1 · 浏览器检查\s+未通过/)
+  assert.match(await trace.innerText(), /目标验收 #2 · 浏览器检查\s+完成/)
+  assert.doesNotMatch(await trace.innerText(), /textContent|点击加一|记住/)
 })

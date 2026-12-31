@@ -31,6 +31,7 @@ export async function observeContext(turns, run) {
     turn.keptPrior = state.keep.filter(id => id !== state.turns.at(-1)?.id)
     turn.archived = state.turns.length
     turn.noteChars = state.note.length
+    if (Array.isArray(state.rules)) turn.ruleCount = state.rules.length
   }
   return result
 }

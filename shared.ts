@@ -37,6 +37,7 @@ export interface ProviderInfo {
   vision?:boolean
 }
 export type AgentEvent =
+  | import('./shared/trace.js').Span
   | {type:'status'; text:string}
   | {type:'plan'; tasks:string[]}
   | {type:'tool'; name:string; detail:string; ranges?:{path:string;offset:number;length:number}[]}

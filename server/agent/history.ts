@@ -2,10 +2,11 @@
 // and Microsoft FreeHand's editable working context. IDs address complete
 // exchanges, never individual call/result rows. Editing cannot replay tools.
 import type { Emit, Message, ToolCall } from './provider.js'
+import { maxRules, readRules, validRule, type Rule } from '../../shared/rules.js'
 
 interface Turn { id: number; request: string; reply: string }
 type View = { keep: number[]; note: string }
-type State = View & { turns: Turn[] }
+type State = View & { turns: Turn[]; rules?: Rule[] }
 
 const MAX_ARCHIVE = 24_000
 const MAX_TURNS = 64
@@ -61,11 +62,13 @@ function restore(raw: unknown): State {
     clean.push({ id: row.id, request: row.request, reply: row.reply })
   }
   if (!ordered(keep, clean.map(t => t.id)) || JSON.stringify(clean).length > MAX_ARCHIVE) return empty
-  return { turns: clean, keep: [...keep], note }
+  return { turns: clean, keep: [...keep], note, rules: readRules((raw as State).rules, last) }
 }
 
 export class WorkingHistory {
   private readonly turns: Turn[]
+  private readonly rules = new Map<string, Rule>()
+  private readonly forgotten = new Set<string>()
   // Store each complete batch once as immutable JSON, never client-supplied rows.
   private readonly batches = new Map<number, string>()
   private view: View
@@ -74,7 +77,8 @@ export class WorkingHistory {
   private readonly emit: Emit
 
   constructor(raw: unknown, emit: Emit) {
-    const { turns, keep, note } = restore(raw)
+    const { turns, keep, note, rules } = restore(raw)
+    for (const rule of rules ?? []) this.rules.set(rule.key, rule)
     this.turns = turns
     this.view = { keep, note }
     this.emit = emit
@@ -84,6 +88,8 @@ export class WorkingHistory {
   fork(emit: Emit): WorkingHistory {
     const copy = new WorkingHistory(undefined, emit)
     copy.turns.push(...structuredClone(this.turns))
+    for (const [key, rule] of this.rules) copy.rules.set(key, { ...rule })
+    for (const key of this.forgotten) copy.forgotten.add(key)
     for (const [id, batch] of this.batches) copy.batches.set(id, batch)
     copy.view = structuredClone(this.view)
     copy.pending = structuredClone(this.pending)
@@ -99,6 +105,34 @@ export class WorkingHistory {
 
   get priorTurnIds() {
     return this.turns.map(t => t.id)
+  }
+
+  // Parse only the current user message, not attachments, history or tool output.
+  pin(request: string) {
+    for (const line of request.split(/\r?\n/)) {
+      const match = /^(记住|忘记)[:：]\s*([^=]+?)(?:\s*=\s*(.*))?$/.exec(line.trim())
+      if (!match) continue
+      const [, action, key, value] = match
+      if (action === '忘记' && value === undefined) {
+        this.rules.delete(key)
+        this.forgotten.add(key)
+      } else if (action === '记住' && validRule(key, value) && (this.rules.has(key) || this.rules.size < maxRules)) {
+        this.rules.set(key, { key, value, pinned: true, turn: (this.turns.at(-1)?.id ?? 0) + 1 })
+      } else {
+        this.emit({ type: 'context', action: 'rules', detail: '规则未保存，请检查格式及 12 条上限' })
+      }
+    }
+  }
+
+  extract(request: string, suggestions: unknown) {
+    if (!Array.isArray(suggestions) || suggestions.length > 3) return
+    const lines = request.split(/\r?\n/).filter(line => !/^(记住|忘记)[:：]/.test(line.trim()))
+    for (const suggestion of suggestions) {
+      const { key, value } = suggestion ?? {}
+      if (!validRule(key, value) || !lines.some(line => line.includes(value)) || this.forgotten.has(key) ||
+          this.rules.get(key)?.pinned || (!this.rules.has(key) && this.rules.size >= maxRules)) continue
+      this.rules.set(key, { key, value, pinned: false, turn: (this.turns.at(-1)?.id ?? 0) + 1 })
+    }
   }
 
   get activeRequests() {
@@ -120,6 +154,7 @@ export class WorkingHistory {
     const folded = priorTurnIds.filter(id => !keep.includes(id))
     const foldedTools = [...this.batches.keys()].filter(id => !keep.includes(id))
     const meta = { priorTurnIds, activeIds: keep, memory: note,
+      ...(this.rules.size && { projectRules: [...this.rules.values()] }),
       ...(canRetrieve && folded.length && { foldedIds: folded }),
       ...(canRetrieve && foldedTools.length && { foldedToolIds: foldedTools }) }
     // Scan the user's own prompt only, never attachments, old notes or tool text.
@@ -256,6 +291,9 @@ export class WorkingHistory {
       if (selected) keep.push(turn.id)
     }
     if (id > MAX_ID) this.emit({ type: 'context', action: 'reindex', detail: '历史编号达到上限，已按顺序重新编号' })
-    return { turns, keep, note: this.view.note }
+    const rules = [...this.rules.values()].map(rule => ({
+      ...rule, turn: id > MAX_ID ? Math.max(0, rule.turn - (id - turns.length)) : rule.turn,
+    }))
+    return { turns, keep, note: this.view.note, ...(rules.length && { rules }) }
   }
 }

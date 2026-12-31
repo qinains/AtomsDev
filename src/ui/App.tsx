@@ -13,6 +13,8 @@ import { pendingPlanHint, Workspace } from './Workspace'
 import { Composer } from './Composer'
 import { versionsOf, when } from './projectInfo'
 import { totalUsage } from './usage'
+import { maxRules, readRules } from '../../shared/rules'
+import { operations, outcomes, stages } from '../../shared/trace'
 import { goalExample, goalLimit, resumeNotice, targetOptions } from './composerPlugins'
 import { Overlay } from './Overlay'
 import { SharePanel } from './SharePanel'
@@ -202,8 +204,17 @@ function WorkingMemory({state}: {state:unknown}) {
   const {turns, keep, note} = state as Memory
   if (!Array.isArray(turns) || !Array.isArray(keep) || !turns.length) return null
   const active = new Set(keep)
+  const rules = readRules((state as {rules?:unknown}).rules, turns.at(-1)!.id)
   return <>
     <h3>项目记忆</h3>
+    <details className="audit">
+      <summary>项目规则 · {rules.length} / {maxRules}</summary>
+      <p>需求里单独写一行「记住：会员折扣=九折」固定或替换规则，「忘记：会员折扣」移除。AI 摘录不能覆盖固定规则。</p>
+      {rules.map(rule=><div key={rule.key}>
+        <strong>{rule.key} · {rule.pinned?'手动固定':'AI 摘录'}{rule.turn?' · #'+rule.turn:''}</strong>
+        <p>{rule.value}</p>
+      </div>)}
+    </details>
     <div className="memory-note">
       {typeof note==='string' && note && <p>{note}</p>}
       <div className="turn-segments" aria-hidden="true">
@@ -253,6 +264,7 @@ function Context({app}:{app:AppProps}) {
   const versions = versionsOf(app.project)
   const pending=app.run??app.budget
   const usage=totalUsage(pending?.events??app.current?.events)
+  const trace=(pending?.events??app.current?.events??[]).filter(event=>event.type==='trace')
   const actions = [...versions.map(v=>v.events),...(pending?[pending.events]:[])]
     .flatMap((rows,i)=>rows.flatMap(row=>row.type==='context'?[{...row,version:i+1}]:[])).reverse()
   return <section className="context-report">
@@ -265,6 +277,14 @@ function Context({app}:{app:AppProps}) {
       <div><dt>累计输出</dt><dd>{usage.output.toLocaleString()}</dd></div>
       <div><dt>模型调用</dt><dd>{usage.calls}</dd></div>
     </dl> : <p>暂无模型用量报告。</p>}
+    {!!trace.length && <details className="audit">
+      <summary>执行追踪 · {trace.length} 条</summary>
+      <p>按执行顺序记录各阶段耗时。工具完成不代表应用功能通过。</p>
+      {trace.map((span,i)=><div key={i}>
+        <strong>{stages[span.stage]} #{span.step} · {operations[span.operation]}</strong>
+        <p>{outcomes[span.outcome]} · {span.ms} ms{span.tokens && ' · 输入 '+span.tokens.input+' / 输出 '+span.tokens.output}</p>
+      </div>)}
+    </details>}
     <h3>上下文操作记录</h3>
     {!actions.length && <p>暂无上下文操作。多轮修改时，智能体按需整理工作上下文。</p>}
     {actions.map((action,i)=><div className="context-line" key={i}>

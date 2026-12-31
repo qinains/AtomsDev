@@ -6,6 +6,7 @@ import { commit, list, sorted, type Entry } from './store'
 import { BudgetPaused, CheckpointExpired, generate, RateLimited, ReconnectTimeout, releaseCheckpoint } from './stream'
 import {activeLinks,publicName,publishVersion,revokeLink,Viewer} from './share'
 import type { AgentEvent, AppProps, Attachment, Version } from './contract'
+import { traceChecks } from '../shared/trace'
 import type { GoalProgress } from '../shared'
 import {attachmentError} from '../shared/attachments'
 import {newGoal,runGoal,toggleConfirmation} from './goal/run'
@@ -289,11 +290,13 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
       if(!row.pendingReview) await replace({...row,pendingReview:{...version,regression:{items}},
         runId:undefined,budget:undefined,goalJob:undefined,proposal:undefined})
       setRun({prompt,events:version.events,attachmentNames,text:'正在复验 '+items.length+' 项历史功能，仅在本地运行…'})
-      const regression=await replayChecks(version,items,controller.signal,async(...args)=>{
-        const {verifyGoal}=await import('./preview/goal')
-        return verifyGoal(...args)
-      })
-      await append(row,{...version,regression})
+      const reviewedEvents=[...version.events]
+      const regression=await replayChecks(version,items,controller.signal,(...args)=>
+        traceChecks('regression',1,span=>reviewedEvents.push(span),async()=>{
+          const {verifyGoal}=await import('./preview/goal')
+          return verifyGoal(...args)
+        }))
+      await append(row,{...version,events:reviewedEvents,regression})
     }
     try {
       if(!resume) await save(row,project??undefined)
@@ -337,7 +340,8 @@ function Studio({initial,bootError}:{initial:Entry[];bootError:string|null}) {
             // Report against the exact phase persisted before this check,
             // including when it was re-opened after a reload.
             const progress=row.goalJob!.progress
-            return verifyGoal(files,checks,signal,findings=>showProgress({...progress,findings}))
+            return traceChecks('verify',progress.attempt,notify,()=>
+              verifyGoal(files,checks,signal,findings=>showProgress({...progress,findings})))
           },
           async persist(next) {
             const paused=Boolean(next.suggestion)

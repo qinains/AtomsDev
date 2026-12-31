@@ -209,6 +209,11 @@ dialog::backdrop { background:#25201944; backdrop-filter:blur(4px) }
 .extensions a { display:inline-flex; align-items:center; gap:4px; font-weight:600; color:var(--ink); text-decoration:none; padding:10px 0; font-size:13px }
 .extensions a:hover { color:var(--orange) }
 .memory-note { border:1px solid var(--line); padding:14px; border-radius:13px }
+.audit { margin:10px 0; border-radius:12px; background:var(--paper); padding:12px 14px; font-size:13px; overflow-wrap:anywhere }
+.audit summary { cursor:pointer; font-weight:650 }
+.audit p { color:var(--muted); line-height:1.55; margin:5px 0 }
+.audit > div { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 10px; padding:6px 0; border-top:1px solid var(--line) }
+.audit > div strong { font-size:12px }
 .memory-note p { margin:0 0 10px; white-space:pre-wrap; font-size:13px; color:#494640 }
 .turn-segments { display:flex; gap:3px; margin-bottom:9px }
 .turn-segments span { height:6px; border-radius:3px; background:#e9e7e2; flex:1 }
