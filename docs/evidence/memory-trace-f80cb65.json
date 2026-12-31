@@ -1,0 +1,298 @@
+{
+  "suite": "b3f9c108e2258c40359871284936d6cf89f93b942d65b377a5bb023255a5269c",
+  "group": "product",
+  "ids": [
+    "memory"
+  ],
+  "repeats": 1,
+  "provider": "deepseek",
+  "model": "deepseek-flash",
+  "protocol": "chat",
+  "revision": "f80cb65c0e878ee31d51b19bdabe0abaea59f09b",
+  "started": "2026-12-31T03:46:36.147Z",
+  "tools": [
+    "context_history",
+    "read_files",
+    "save_project",
+    "search_files",
+    "inspect_structure"
+  ],
+  "repair": false,
+  "runs": [
+    {
+      "id": "memory",
+      "trial": 1,
+      "input": 100774,
+      "output": 16506,
+      "repairs": 0,
+      "turns": 10,
+      "status": "pass",
+      "reason": "ok",
+      "ms": 42890,
+      "context": [
+        {
+          "actions": [
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 2265,
+            "output": 3432,
+            "cached": 640
+          },
+          "keptPrior": [],
+          "archived": 1,
+          "noteChars": 118,
+          "ruleCount": 1
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 5615,
+            "output": 1563,
+            "cached": 640
+          },
+          "keptPrior": [
+            1
+          ],
+          "archived": 2,
+          "noteChars": 137,
+          "ruleCount": 1
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 6236,
+            "output": 707,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2
+          ],
+          "archived": 3,
+          "noteChars": 113,
+          "ruleCount": 1
+        },
+        {
+          "actions": [
+            "prefill",
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 6,
+            "input": 36448,
+            "output": 3240,
+            "cached": 4480
+          },
+          "reads": [
+            {
+              "path": "index.html",
+              "offset": 0,
+              "length": 2734
+            },
+            {
+              "path": "app.js",
+              "offset": 0,
+              "length": 1009
+            },
+            {
+              "path": "styles.css",
+              "offset": 2400,
+              "length": 2600
+            }
+          ],
+          "keptPrior": [
+            1,
+            2,
+            3
+          ],
+          "archived": 4,
+          "noteChars": 167,
+          "ruleCount": 1
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 7264,
+            "output": 2031,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "archived": 5,
+          "noteChars": 195,
+          "ruleCount": 1
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 7915,
+            "output": 875,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "archived": 6,
+          "noteChars": 227,
+          "ruleCount": 1
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 8326,
+            "output": 677,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "archived": 7,
+          "noteChars": 201,
+          "ruleCount": 1
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 8398,
+            "output": 929,
+            "cached": 1408
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "archived": 8,
+          "noteChars": 211,
+          "ruleCount": 1
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 8856,
+            "output": 1392,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "archived": 9,
+          "noteChars": 189,
+          "ruleCount": 1
+        },
+        {
+          "actions": [
+            "prefill",
+            "memory"
+          ],
+          "usage": {
+            "calls": 1,
+            "input": 9451,
+            "output": 1660,
+            "cached": 640
+          },
+          "keptPrior": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "archived": 10,
+          "noteChars": 224,
+          "ruleCount": 1
+        }
+      ]
+    }
+  ],
+  "browser": "156.0.8078.4",
+  "summary": {
+    "total": 1,
+    "valid": 1,
+    "pass": 1,
+    "fail": 0,
+    "error": 0,
+    "passRate": 1,
+    "firstPassRate": 1,
+    "repairRate": 0,
+    "p50Ms": 42890,
+    "p95Ms": 42890,
+    "input": 100774,
+    "output": 16506,
+    "byCase": {
+      "memory": {
+        "total": 1,
+        "valid": 1,
+        "pass": 1,
+        "fail": 0,
+        "error": 0,
+        "passRate": 1,
+        "firstPassRate": 1,
+        "repairRate": 0,
+        "p50Ms": 42890,
+        "p95Ms": 42890,
+        "input": 100774,
+        "output": 16506
+      }
+    }
+  }
+}

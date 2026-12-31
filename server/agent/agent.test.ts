@@ -180,6 +180,9 @@ test('standalone save validates prior requirements even when no new prompt is su
   const html = '<button type="reset"><span>Save</span> $9</button>'
   assert.throws(() => tool.run({ changes:[{path:'index.html',content:html}] },
     { history, files:{}, emit:() => {}, signal:input.signal }), /aria-label/)
+  tool.run({ ...save, changes:[{path:'index.html',content:'<button type="reset">Save</button>'}],
+    constraints:[{key:'action',value:'Save'}] }, { history, files:{}, emit:() => {}, signal:input.signal })
+  assert.equal(history.checkpoint('no source prompt','ok').rules,undefined)
 })
 
 test('non-object tool arguments invalidate the entire batch, and non-Error plugin failures stay private', async () => {

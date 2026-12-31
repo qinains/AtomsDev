@@ -47,6 +47,22 @@ test('only bounded original excerpts are eligible, and forged fields never enter
   assert.equal(saved.rules?.[0].value,'新值')
 })
 
+test('a pinned decision remains visible after its original turn leaves the 64-turn archive', () => {
+  const initial = history()
+  initial.pin('记住：店规=每单减4元')
+  let state = initial.checkpoint('只在首轮出现的需求','ok')
+  for(let turn=0;turn<65;turn++) {
+    const h = history(state)
+    h.select([], '', 'memory')
+    state = h.checkpoint('继续','ok')
+  }
+  assert.equal(state.turns.length,64)
+  assert.deepEqual(state.keep,[66])
+  const context = history(state).messages('sys','下一步').at(-1)!.content
+  assert.doesNotMatch(context,/只在首轮/)
+  assert.match(context,/每单减4元/)
+})
+
 test('source references are retired or rebased when history ids roll over', () => {
   const h = history({turns:[{id:1e9,request:'old',reply:'ok'}],keep:[],note:'',
     rules:[{key:'旧',value:'存量',turn:1,pinned:true}]})

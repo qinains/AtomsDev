@@ -36,6 +36,7 @@ async function setup(t,width=1280) {
       {type:'status',text:'写入代码 · 20'},
       {type:'done',result:{files:files(calls.length),reply:'已更新',state:{
         note:'',turns:calls.map(({prompt},i)=>({id:i+1,request:prompt,reply:'完成'})),keep:[calls.length],
+        rules:[{key:'单位',value:'分',turn:0,pinned:true}],
       }}},
     ]
     return route.fulfill({contentType:'application/x-ndjson',body:packets.map(v=>JSON.stringify(v)).join('\n')+'\n'})
@@ -301,6 +302,8 @@ test('a running revision blocks competing actions but keeps history and archived
   await page.keyboard.press('Escape')
   await page.getByTitle('上下文详情').click()
   await dialog.getByText(/本次构建 · Token 用量/).waitFor()
+  await dialog.getByText('项目规则 · 1 / 12').click()
+  await dialog.getByText('单位 · 手动固定',{exact:true}).waitFor()
   await dialog.locator('.memory-note summary').click()
   await dialog.getByText('#1 · 折叠',{exact:true}).waitFor()
   await dialog.getByText('#2 · 保留',{exact:true}).waitFor()
