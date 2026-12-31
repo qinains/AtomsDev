@@ -70,7 +70,7 @@ function Published({link, version, busy, revoke}: {
 }
 
 export function SharePanel({app}:{app:AppProps}) {
-  const verdict=delivery(app.current ?? {})
+  const verdict=delivery({goal:app.current?.goal,regression:app.current?.regression})
   const risk=needsAcknowledgement(verdict)
   const [accepted,setAccepted]=useState<string>()
   const acknowledgement=app.current?.id+':'+verdict

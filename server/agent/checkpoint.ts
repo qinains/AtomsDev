@@ -16,7 +16,7 @@ export interface BuildPoint {
 export type GenerationInput = AgentInput & { resumePoint?: BuildPoint; probe?: Probe }
 
 export class BudgetPaused extends AgentError {
-  constructor(readonly point: BuildPoint, readonly repeatedRead = false) {
+  constructor(readonly point: BuildPoint, readonly repeatedRead: boolean) {
     super('budget')
   }
 }

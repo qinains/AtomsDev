@@ -308,9 +308,12 @@ test('request and cumulative character limits stop unproductive agents', async (
   assert.ok(cost < 120000, 'bounded repeated reads must use less than half the cumulative budget')
   assert.ok(large.events.some(e => e.type === 'context' && e.action === 'compact'))
   assert.ok(large.requests.every(r => r.messages.filter(m => m.role === 'tool').length <= 1))
-  const oversized = script(...Array(8).fill(batch(call('read_files', { paths: ['app.js'], limit: 40000 }))))
+  // Distinct ranges must still reach the cumulative budget independently of the loop guard.
+  const oversized = script(...Array.from({ length: 8 }, (_, offset) =>
+    batch(call('read_files', { paths: ['app.js'], limit: 40000, offset }))))
   await assert.rejects(generate({ ...input, files: { 'app.js': 'x'.repeat(80000) } }, oversized.emit, oversized), budget)
   assert.ok(oversized.requests.length < 7)
+  assert.ok(!oversized.events.some(e => e.type === 'status' && e.text.includes('重复读取')))
   assert.ok(oversized.requests.reduce((sum, r) => sum + JSON.stringify(r.messages).length, 0) <= 240000)
 })
 

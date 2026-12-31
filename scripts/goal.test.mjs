@@ -93,6 +93,8 @@ test('ordinary edits recheck proven behavior, preserve a lost feature after relo
   assert.ok(await publish.isDisabled())
   await page.getByLabel('仍要分享此版本').check()
   assert.ok(await publish.isEnabled())
+  await page.getByLabel('仍要分享此版本').uncheck()
+  assert.ok(await publish.isDisabled())
   await page.keyboard.press('Escape')
   assert.equal(calls.length,3)
   let record=await saved(page)
