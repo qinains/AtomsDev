@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Check, Clock3, Copy, Eye, EyeOff, Globe2, Link2, LoaderCircle, LockKeyhole, Unlink2 } from 'lucide-react'
 import type { AppProps, ShareLink } from '../contract'
+import { delivery, deliveryLabels, needsAcknowledgement } from '../goal/delivery'
 import { versionsOf, when } from './projectInfo'
 import './share-display.css'
 
@@ -69,6 +70,10 @@ function Published({link, version, busy, revoke}: {
 }
 
 export function SharePanel({app}:{app:AppProps}) {
+  const verdict=delivery(app.current ?? {})
+  const risk=needsAcknowledgement(verdict)
+  const [accepted,setAccepted]=useState<string>()
+  const acknowledgement=app.current?.id+':'+verdict
   const preference='atomsdev.share.hideHeader:'+app.project?.id
   const [hideHeader,setHideHeader]=useState(()=>{
     try {return localStorage.getItem(preference)==='1'} catch {return false}
@@ -102,6 +107,7 @@ export function SharePanel({app}:{app:AppProps}) {
         report('V'+versionOf(link)+' 的分享链接已撤销。')
       } else {
         await app.publish(requireCode)
+        setAccepted(undefined)
         report(requireCode?'链接已创建，请将链接和访问码分开发送。':'链接已创建，复制后即可分享。')
       }
     } catch(e) {
@@ -137,7 +143,12 @@ export function SharePanel({app}:{app:AppProps}) {
         <small>当前版本 V{versions.length} · 公开名称</small>
         <strong>{app.shareName}</strong>
       </div>
-      <button disabled={busy} className="primary create-link" onClick={()=>update()}>
+      {risk ? <label className="share-display">
+        <span>仍要分享此版本<small>{deliveryLabels[verdict]}，分享不会改变验收结果。</small></span>
+        <input type="checkbox" aria-label="仍要分享此版本" checked={accepted===acknowledgement}
+          disabled={busy} onChange={e=>setAccepted(e.target.checked?acknowledgement:undefined)}/>
+      </label> : <p>{deliveryLabels[verdict]}</p>}
+      <button disabled={busy || (risk && accepted!==acknowledgement)} className="primary create-link" onClick={()=>update()}>
         {busy?<LoaderCircle className="spin"/>:<Link2/>}创建分享链接
       </button>
     </>}

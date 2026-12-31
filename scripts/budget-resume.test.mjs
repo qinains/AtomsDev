@@ -85,6 +85,18 @@ function continuation(start, next, point) {
   assert.deepEqual(next.body, { ...start.body, continueFrom: point.id })
 }
 
+test('a loop pause explains its reason after reload and waits for explicit continuation', async t => {
+  const point = { ...checkpoint(), reason: 'repeated_read', steps: 3 }
+  const { calls, panel, resume, versions, send, reopen } = await setup(t, [paused(point), done()])
+  await send()
+  await reopen()
+  await panel.getByText('构建已暂停 · 连续重复读取').waitFor()
+  assert.equal(calls.length, 1)
+  await resume.click()
+  await versions.waitFor()
+  continuation(calls[0], calls[1], point)
+})
+
 test('budget pause keeps the last delivered app; continuation restores files, state, target, provider and attachment', async t => {
   const point = checkpoint()
   const { page, calls, panel, resume, versions, send, reopen } = await setup(t, [done(base), paused(point), done()])

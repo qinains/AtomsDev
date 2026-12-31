@@ -301,7 +301,9 @@ test('request and cumulative character limits stop unproductive agents', async (
   const read = batch(call('read_files', { paths: ['app.js'] }))
   const large = script(...Array(8).fill(read))
   await assert.rejects(generate({ ...input, files: { 'app.js': 'x'.repeat(80000) } }, large.emit, large), budget)
-  assert.equal(large.requests.length, 7)
+  assert.equal(large.requests.length, 3)
+  assert.match(large.requests[2].messages.at(-1)!.content, /repeated unchanged read/)
+  assert.equal(large.events.filter(e=>e.type==='tool' && e.name==='read_files').length,2)
   const cost = large.requests.reduce((sum, r) => sum + JSON.stringify(r.messages).length, 0)
   assert.ok(cost < 120000, 'bounded repeated reads must use less than half the cumulative budget')
   assert.ok(large.events.some(e => e.type === 'context' && e.action === 'compact'))
@@ -310,6 +312,28 @@ test('request and cumulative character limits stop unproductive agents', async (
   await assert.rejects(generate({ ...input, files: { 'app.js': 'x'.repeat(80000) } }, oversized.emit, oversized), budget)
   assert.ok(oversized.requests.length < 7)
   assert.ok(oversized.requests.reduce((sum, r) => sum + JSON.stringify(r.messages).length, 0) <= 240000)
+})
+
+test('a different range, a failed read and an intervening operation reset the read guard', async () => {
+  const read = (offset?:number) => batch(call('read_files', { paths: ['index.html'], offset }))
+  const invalid = batch(call('read_files', { paths: ['bogus'] }))
+  const f = script(read(), read(0), read(1), invalid, read(1), complete)
+  await generate({ ...input, files }, f.emit, f)
+  assert.equal(f.requests.length, 6)
+  assert.match(f.requests[2].messages.at(-1)!.content, /repeated unchanged read/)
+  assert.equal(f.events.filter(e => e.type === 'status' && e.text.includes('重复读取')).length, 1)
+})
+
+test('repeated history block reads stop before executing a third read and resume with the evidence', async () => {
+  const read = batch(call('context_history', { action: 'read', id: 1 }))
+  const f = script(read, read, read)
+  const state = { turns: [{ id: 1, request: 'Green', reply: 'OK' }], keep: [], note: '' }
+  const error = await generate({ ...input, state }, f.emit, f).catch(e => e)
+  assert.ok(error instanceof BudgetPaused)
+  assert.equal(error.point.steps, 3)
+  const resumed = script(complete)
+  await generate({ ...input, state, resumePoint: error.point }, resumed.emit, resumed)
+  assert.equal(resumed.requests[0].messages.filter(m => m.role === 'tool' && m.content.includes('Green')).length, 2)
 })
 
 test('cumulative input pressure folds even a below-threshold batch and preserves the latest evidence and image', async () => {

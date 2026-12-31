@@ -60,7 +60,8 @@ function BudgetPanel({app,budget,online}:{app:AppProps;budget:PausedBuild;online
   const stage=app.pausedGoal?.phase==='repairing'?'修复':'构建'
   return <>
     <div className="composer compact budget-paused">
-      <strong><Clock3 size={16}/>{reconnect?'连接中断':stale?(invalid?'断点已失效':'断点已过期'):stage+'已暂停 · 本轮预算已用完'}</strong>
+      <strong><Clock3 size={16}/>{reconnect?'连接中断':stale?(invalid?'断点已失效':'断点已过期')
+        :stage+'已暂停 · '+(budget.reason==='repeated_read'?'连续重复读取':'本轮预算已用完')}</strong>
       <textarea aria-label="断点原需求" readOnly value={app.draft} rows={2}/>
       <small>{app.model} · 已执行 {steps} 步{app.attachments.length>0?' · '+app.attachments.length+' 份附件':''}</small>
       <small role="status">{reconnect?'仅接回原任务，不会重复提交。'

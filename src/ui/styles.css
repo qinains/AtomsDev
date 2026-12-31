@@ -263,6 +263,7 @@ dialog::backdrop { background:#25201944; backdrop-filter:blur(4px) }
 .steps li::marker { color:var(--orange); font-weight:600 }
 .step-line { font-size:12px; color:var(--muted); line-height:1.6 }
 .step-line div { display:flex; gap:6px; align-items:center; font-family:ui-monospace,monospace; color:var(--ink); margin-bottom:3px }
+.delivery-status { display:block; margin-top:12px; font-weight:600; line-height:1.55 }
 .checkpoint { margin-top:15px; background:#fff; border:1px solid var(--line); border-radius:13px; display:flex; align-items:center; gap:10px; height:53px; padding:0 13px }
 .checkpoint>span:first-child { font-size:12px; font-weight:750; padding:2px 6px; border-radius:6px; background:var(--soft) }
 .checkpoint>span.current,.checkpoint button { margin-left:auto }

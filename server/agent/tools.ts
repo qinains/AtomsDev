@@ -45,6 +45,13 @@ const contextHistory: Builtin = {
 
 const defaultPage = 12000
 const maxRead = 40000
+// Only fixed, read-only blocks have stable identities. Searches and list
+// operations can produce new results as the tool archive grows.
+export function readKey(name: string, args: Record<string, unknown>) {
+  if (name === 'read_files') return JSON.stringify([args.paths, args.offset ?? 0, args.limit ?? defaultPage])
+  if (name === 'context_history' && args.action === 'read') return 'history:' + JSON.stringify(args.id)
+}
+
 const readFiles = (paths: string[]): Builtin => ({
   name: 'read_files',
   label: '按需读取项目文件',

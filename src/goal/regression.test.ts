@@ -2,6 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import type {GoalCheck,GoalFinding,GoalProgress} from '../../shared.js'
 import {baseline,optionsForReview,review} from './regression.js'
+import {delivery,needsAcknowledgement} from './delivery.js'
 
 const check=(n:number):GoalCheck=>({title:'计数 '+n,steps:[{action:'visible',target:String(n)}]})
 const pass:GoalFinding={status:'pass',detail:'已显示'}
@@ -12,6 +13,22 @@ const goal:GoalProgress={
 }
 const item={from:1,check:check(0)}
 const signal=new AbortController().signal
+
+test('delivery combines current and historical evidence, never trusting a completion label alone',()=>{
+  const regression={items:[item],findings:[pass]}
+  const complete:GoalProgress={...goal,phase:'complete',findings:[pass,pass,goal.findings![2]]}
+  assert.equal(delivery({}),'unchecked')
+  assert.equal(delivery({regression}),'historyOnly')
+  assert.equal(delivery({goal:complete,regression}),'verified')
+  assert.equal(delivery({goal:{...complete,confirmed:undefined}}),'review')
+  assert.equal(delivery({goal:{...goal,phase:'complete'},regression}),'failed')
+  assert.equal(delivery({goal:complete,regression:{...regression,findings:[fail]}}),'regressed')
+  assert.equal(delivery({goal:complete,regression:{items:[item]}}),'interrupted')
+  assert.equal(delivery({goal:{...complete,findings:[pass]}}),'interrupted')
+  assert.equal(delivery({regression:{items:[item,{from:1,check:goal.checks[2]}],findings:[pass,goal.findings![2]]}}),'interrupted')
+  assert.ok(needsAcknowledgement('review'))
+  assert.ok(!needsAcknowledgement('historyOnly'))
+})
 
 test('only proven automatic checks become a baseline, even if a human confirmed the others',()=>{
   assert.deepEqual(baseline({},1),[])

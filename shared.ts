@@ -6,6 +6,7 @@ export type Screen = keyof typeof screens
 export type Target = 'app'|'web'|Screen
 export type Mode = 'build'|'plan'|'goal'
 export interface BudgetCheckpoint {
+  reason?:'repeated_read'
   id:string
   expiresAt:number
   steps:number

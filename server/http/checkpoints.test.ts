@@ -30,13 +30,14 @@ const action = (name:string, args:object, tokens:number) => ({
   text:'', tokens, calls:[{id:randomUUID(),type:'function' as const,function:{name,arguments:JSON.stringify(args)}}],
 })
 
-async function setup(t:TestContext, repeat=false, budget=12) {
+async function setup(t:TestContext, repeat:boolean|'read'=false, budget=12) {
   const limits = new RunLimits({concurrent:1,hourly:budget,daily:budget})
   const calls:Parameters<Provider['complete']>[0][]=[]
   let inspections=0
   const provider:Provider = {
     async complete(call) {
       calls.push(call)
+      if (repeat==='read') return action('read_files',{paths:['index.html']},100)
       if (repeat || calls.length===1) return action('inspect',{},13000)
       const change=calls.length===2
         ? {path:'index.html',content:'<button>draft-only</button>'}
@@ -59,6 +60,13 @@ async function setup(t:TestContext, repeat=false, budget=12) {
   })
   return {post,url,calls,limits,inspections:()=>inspections}
 }
+
+test('the third identical file read returns a resumable loop pause, not a budget exhaustion notice',async t=>{
+  const f=await setup(t,'read')
+  const end=(await lines(await f.post())).at(-1)
+  assert.equal(end.checkpoint.reason,'repeated_read')
+  assert.equal(end.checkpoint.steps,3)
+})
 
 test('budget pause resumes the working draft and prior evidence once, preserving quota and replay semantics',async t=>{
   const f=await setup(t)

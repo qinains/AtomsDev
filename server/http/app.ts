@@ -213,7 +213,8 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
     if (id && e instanceof BudgetPaused && !stream.signal.aborted) {
       const checkpoint=pool.checkpoints.save(binding(),e.point)
       if(checkpoint) {
-        stream.send({type:'error',code:'budget',checkpoint,message:'本轮预算已用完，已保留构建断点。继续将占用新的生成额度。'},true)
+        if(e.repeatedRead) checkpoint.reason='repeated_read'
+        stream.send({type:'error',code:'budget',checkpoint,message:'已保留构建断点。继续将占用新的生成额度。'},true)
         return
       }
     }

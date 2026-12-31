@@ -7,7 +7,7 @@ import { WorkingHistory } from './history.js'
 import { chatProvider, HistoryRejected, type Emit, type Provider } from './provider.js'
 import { responsesProvider } from './responses.js'
 import { anthropicProvider } from './anthropic.js'
-import { previewPatch, toolsFor, type ToolPlugin, type Workspace } from './tools.js'
+import { previewPatch, readKey, toolsFor, type ToolPlugin, type Workspace } from './tools.js'
 import { checkSize } from './validate.js'
 import { planning } from './planning.js'
 import { goalContext, goalPlanning, validGoalRequest } from './goal.js'
@@ -130,6 +130,9 @@ export async function generate(input: GenerationInput, notify: Emit, plugins: Ag
   let repairs = point?.repairs ?? 0
   let steps = 0
   let progressed = false
+  let lastRead: string | undefined
+  let warned = false
+  let repeatedRead = false
   let retry = ''
   let failure: FailureCode = 'budget'
   for (let step = 0; step < maxSteps && remaining >= 400; step++) {
@@ -209,6 +212,12 @@ export async function generate(input: GenerationInput, notify: Emit, plugins: Ag
       emit({ type: 'status', text: goalOnly ? '正在整理验收步骤' : planOnly ? '正在整理实施步骤' : truncated ? '内容较长，正在精简代码并保留核心交互' : '正在重新组织应用代码' })
       continue
     }
+    let read = calls.length === 1 ? readKey(calls[0].function.name, args[0]) : undefined
+    if (read && read === lastRead && warned) {
+      repeatedRead = true
+      emit({ type: 'status', text: '连续重复读取，提前结束本轮' })
+      break
+    }
     const results: string[] = []
     for (const [i, call] of calls.entries()) {
       signal.throwIfAborted()
@@ -234,10 +243,17 @@ export async function generate(input: GenerationInput, notify: Emit, plugins: Ag
           failure = 'validation'
           if (++repairs > 2) throw new AgentError('validation')
         }
+        read = undefined
         results.push('Tool error: ' + (e instanceof Error ? e.message.slice(0, 900) : 'Invalid operation'))
       }
     }
     history.append(text, calls, results)
+    warned = !!read && read === lastRead
+    lastRead = read
+    if (warned) {
+      retry = 'Host: repeated unchanged read. Reuse its result, read a different range, or save now. Another identical read will stop this segment.'
+      emit({ type: 'status', text: '检测到重复读取，正在调整策略' })
+    }
     progressed = true
   }
   // Only checkpoint complete tool batches, never an interrupted provider
@@ -245,7 +261,7 @@ export async function generate(input: GenerationInput, notify: Emit, plugins: Ag
   const continuations = point?.continuations ?? 0
   if (!planOnly && progressed && continuations < 2 && history.archiveCharacters() <= 480000) {
     throw new BudgetPaused({ history: history.fork(detached), files: { ...workspace.files }, repairs, ...(workspace.probed && { probed: true }),
-      steps: (point?.steps ?? 0) + steps, continuations: continuations + 1 })
+      steps: (point?.steps ?? 0) + steps, continuations: continuations + 1 }, repeatedRead)
   }
   throw new AgentError(failure)
 }

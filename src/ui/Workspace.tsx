@@ -12,6 +12,7 @@ import { Mark } from './Art'
 import { ExpoStage } from './ExpoStage'
 import { GoalReport, goalHeading } from './GoalReport'
 import { RegressionReport } from './RegressionReport'
+import { delivery, deliveryLabels, needsAcknowledgement } from '../goal/delivery'
 
 const turnBatch=20
 export const pendingPlanHint='请先确认构建或放弃计划，再恢复版本。'
@@ -99,6 +100,8 @@ function Conversation({app,inspect,chat}: {app:AppProps;inspect:()=>void;chat:bo
           {v.goal && <GoalReport goal={v.goal}
             confirm={v.id===current?.id && !run && !budget && !pausedGoal?index=>app.confirmGoal(v.id,index):undefined}/>}
           {(v.goal || v.regression) && <RegressionReport version={v} number={start+i+1} app={app}/>}
+          {v.id===current?.id && (v.goal || v.regression) &&
+            <small className="delivery-status">交付检查：{deliveryLabels[delivery(v)]}</small>}
           <div className="checkpoint">
             <span>V{start+i+1}</span><small>{when(v.createdAt)}</small>
             {v.id===current?.id?<span className="current"><Check size={14}/>当前版本</span>:
@@ -149,7 +152,8 @@ export function Workspace({app,inspect}:{app:AppProps;inspect:()=>void}) {
   const device=selectedDevice??(expo?2:0)
   const [code,setCode]=useState(false)
   const [full,toggle]=useState(false)
-  const needsReview=Boolean(current?.goal || current?.regression && !current.regression.findings?.every(f=>f.status==='pass'))
+  const verdict=delivery(current ?? {})
+  const needsReview=Boolean(current?.goal || needsAcknowledgement(verdict))
   const [chat,openChat]=useState(!current || Boolean(app.proposal || app.pausedGoal || app.budget || needsReview))
   const [nonce,reload]=useState(0)
   const [problem,report]=useState<{id:string; text:string} | null>(null)
