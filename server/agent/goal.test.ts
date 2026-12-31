@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import type { AgentEvent, AgentInput, GoalCheck, GoalFinding } from '../../shared.js'
 import { generate } from './index.js'
 import { AgentError } from './errors.js'
+import { BudgetPaused } from './checkpoint.js'
+import { WorkingHistory } from './history.js'
+import { previewPatch } from './tools.js'
 import type { Completion, Provider } from './provider.js'
 
 const checks: GoalCheck[] = [
@@ -37,6 +40,59 @@ function fixture(...steps: Completion[]) {
   }
   return { provider, requests, events, emit: (e: AgentEvent) => events.push(e) }
 }
+
+test('invalid preview edits never replace the draft or consume a browser probe', async () => {
+  const emit = () => {}
+  const workspace = { files, history: new WorkingHistory(null, emit), emit, signal: input.signal }
+  let probes = 0
+  const tool = previewPatch('app', [1], async () => {
+    probes++
+    return { outcome: 'pass', completed: 2 }
+  })
+  await assert.rejects(async () => tool.run({ index: 1, changes: [{ path: 'app.js', content: 'const =' }] }, workspace))
+  assert.equal(workspace.files, files)
+  assert.equal(probes, 0)
+  await tool.run({ index: 1, changes: [{ path: 'app.js', content: 'const count = 0' }] }, workspace)
+  assert.equal(probes, 1)
+})
+
+test('repair probes only failed checks once, then saves the tested draft without rewriting it', async () => {
+  const changes = [{ path: 'index.html', find: '=1', content: "='暂停'" }]
+  const probeCall = (index: number) => batch(call('preview_patch', { index, changes }))
+  const f = fixture(probeCall(0), probeCall(2), probeCall(1), probeCall(1),
+    batch(call('save_project', { changes: [], keep: [], note: 'Timer', plan: [], reply: 'ready' })))
+  const seen: number[] = []
+  const result = await generate({ ...input, files, goal: { checks, findings }, async probe(draft, index) {
+    seen.push(index)
+    assert.match(draft['index.html'], /暂停/)
+    return { outcome: 'pass', completed: 2 }
+  } }, f.emit, f)
+  assert.deepEqual(seen, [1])
+  assert.match(result.files['index.html'], /暂停/)
+  assert.doesNotMatch(files['index.html'], /暂停/)
+  assert.ok(f.requests[0].tools.some(t => t.name === 'preview_patch'))
+  assert.ok(!f.requests[3].tools.some(t => t.name === 'preview_patch'))
+  assert.ok(f.requests[3].messages.some(m => m.role === 'tool' && m.content.includes('"completed":2')))
+})
+
+test('a timed-out probe survives a budget checkpoint without granting a second probe', async () => {
+  const changes = [{ path: 'index.html', find: '=1', content: "='暂停'" }]
+  const preview = call('preview_patch', { index: 1, changes })
+  const f = fixture(batch({ ...preview, id: 'first' }, { ...preview, id: 'second' }), { ...batch(preview), tokens: 13000 },
+    { ...batch(call('read_files', { paths: ['index.html'] })), tokens: 11920 })
+  let probes = 0
+  const request = { ...input, files, goal: { checks, findings }, async probe() {
+    probes++
+    return { outcome: 'unavailable' as const, completed: 0 }
+  } }
+  const error = await generate(request, f.emit, f).catch(e => e)
+  assert.ok(error instanceof BudgetPaused, String(error))
+  const resume = fixture(batch(call('save_project', { changes: [], keep: [], note: 'Timer', plan: [], reply: 'ready' })))
+  const result = await generate({ ...request, resumePoint: error.point }, resume.emit, resume)
+  assert.equal(probes, 1)
+  assert.ok(!resume.requests[0].tools.some(t => t.name === 'preview_patch'))
+  assert.match(result.files['index.html'], /暂停/)
+})
 
 test('goal discovery inspects prior context and attachments without enabling writes, plugins or a checkpoint', async () => {
   const f = fixture(batch(call('read_files', { paths: ['index.html'] }), call('publish', {}),

@@ -1,4 +1,5 @@
 import type { Files, GoalCheck } from '../../shared.js'
+import type { Probe } from '../../shared/probe.js'
 import type { WorkingHistory } from './history.js'
 import { parsePlan, type Definition, type Emit } from './provider.js'
 import { checkSize, pathsFor, validate } from './validate.js'
@@ -11,6 +12,7 @@ export interface Workspace {
   signal: AbortSignal
   reply?: string
   checks?: GoalCheck[]
+  probed?: boolean
 }
 
 export interface ToolPlugin extends Definition {
@@ -103,7 +105,38 @@ function patch(files: Files, changes: unknown, paths: string[]) {
   return draft
 }
 
-const saveProject = (target: 'app' | 'expo' | 'react', priorIds: number[]): Builtin => ({
+type Runtime = 'app' | 'expo' | 'react'
+const edits = (target: Runtime) => ({
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: { path: { ...text, enum: pathsFor(target) }, find: { ...text, description: 'Omit to write a whole file.' }, content: text },
+    required: ['path', 'content'],
+  },
+})
+
+export const previewPatch = (target: Runtime, indices: number[], probe: Probe): ToolPlugin => ({
+  name: 'preview_patch',
+  description: 'Apply draft edits and run one failed check in an isolated browser. Once per repair. Does not publish.',
+  parameters: {
+    type: 'object', additionalProperties: false, required: ['index', 'changes'],
+    properties: { index: { type: 'integer', enum: indices, description: 'Zero-based check index' }, changes: edits(target) },
+  },
+  async run({ index, changes }, workspace) {
+    if (workspace.probed || typeof index !== 'number' || !indices.includes(index)) throw Error('Use an available failed check once')
+    const draft = patch(workspace.files, changes, pathsFor(target))
+    validate(draft, target, [...workspace.history.activeRequests, workspace.prompt ?? ''])
+    workspace.files = draft
+    workspace.probed = true
+    workspace.emit({ type: 'status', text: '正在独立预览中试跑修复草稿' })
+    const result = await probe(draft, index)
+    const label = result.outcome === 'pass' ? '通过' : result.outcome === 'unavailable' ? '未完成' : '未通过'
+    workspace.emit({ type: 'tool', name: 'preview_patch', detail: '草稿试跑第 ' + (index + 1) + ' 项：' + label })
+    return JSON.stringify({ draftUpdated: true, index, ...result })
+  },
+})
+
+const saveProject = (target: Runtime, priorIds: number[]): Builtin => ({
   name: 'save_project',
   label: '批量修改、检查并保存版本',
   description: 'Finish with ONE atomic batch. Choose prior turn IDs to keep for later and summarize constraints. Each change writes a file or replaces one unique exact find substring. Preserve other files.',
@@ -117,14 +150,7 @@ const saveProject = (target: 'app' | 'expo' | 'react', priorIds: number[]): Buil
         description: 'Select only relevant priorTurnIds, in increasing order. Exclude current request and tools. Use [] if none.',
       },
       note,
-      changes: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: { path: { ...text, enum: pathsFor(target) }, find: { ...text, description: 'Omit to write a whole file.' }, content: text },
-          required: ['path', 'content'],
-        },
-      },
+      changes: edits(target),
       reply: { ...text, description: 'Concise delivery message with a specific interaction to try. No markdown.' },
     },
     required: ['plan', 'keep', 'note', 'changes', 'reply'],
@@ -134,7 +160,8 @@ const saveProject = (target: 'app' | 'expo' | 'react', priorIds: number[]): Buil
     const paths = pathsFor(target)
     const tasks = parsePlan(args.plan)
     if (tasks.length) emit({ type: 'plan', tasks })
-    const draft = patch(workspace.files, args.changes, paths)
+    const draft = workspace.probed && Array.isArray(args.changes) && !args.changes.length
+      ? workspace.files : patch(workspace.files, args.changes, paths)
     const modified = paths.filter(path => draft[path] !== workspace.files[path])
     if (modified.length) emit({ type: 'tool', name: 'save_project', detail: modified.join(', ') })
     workspace.files = draft

@@ -12,6 +12,55 @@ const origin = 'https://studio.example'
 const result = { reply: 'ready', files: { 'index.html': '<p>Hi</p>' }, state: {} }
 const lines = async (res: Response) => (await res.text()).split('\n').filter(Boolean).map(s => JSON.parse(s))
 
+test('only a pending probe accepts bounded feedback and reconnect skips answered draft code', async t => {
+  const stream = new RunStream(3000, true, {}, () => {})
+  t.after(() => stream.stop('aborted'))
+  const replay = () => {
+    const packets: { type: string; nonce: string; files: typeof result.files }[] = []
+    const res = Object.assign(new EventEmitter(), {
+      writeHead() {}, write(data: Buffer) { packets.push(JSON.parse(data.toString())) }, end() {},
+    })
+    stream.attach(res as unknown as ServerResponse, 0)
+    res.emit('close')
+    return packets
+  }
+  const pending = stream.preview(result.files, 0, 2)
+  const [{ nonce, files }] = replay()
+  assert.deepEqual(files, result.files)
+  const ok = { outcome: 'pass', completed: 2 }
+  assert.equal(stream.observe(randomUUID(), ok), false)
+  for (const invalid of [null, { ...ok, text: 'private' }, { ...ok, completed: 1 },
+    { ...ok, outcome: 'runtime' }, { outcome: 'compile', completed: 1 },
+    { outcome: 'missing', completed: -1 }, { outcome: 'other', completed: 0 }]) {
+    assert.equal(stream.observe(nonce, invalid), false)
+  }
+  assert.equal(stream.observe(nonce, ok), true)
+  assert.equal(stream.observe(nonce, ok), false)
+  assert.deepEqual(await pending, ok)
+  stream.send({ type: 'done' }, true)
+  const packets = replay()
+  assert.deepEqual(packets.map(p => p.type), ['status', 'done'])
+  assert.doesNotMatch(JSON.stringify(packets), /index.html/)
+})
+
+test('a draft exceeding the remaining replay capacity releases the pending probe', async () => {
+  const stream = new RunStream(3000, true, {}, () => {})
+  stream.send({ type: 'delta', text: 'a'.repeat(2 * 1024 * 1024 - 1024) })
+  const result = await stream.preview({ 'index.html': 'x'.repeat(1024) }, 0, 1)
+  assert.equal(result.outcome, 'unavailable')
+  assert.equal(stream.stoppedBy, 'overflow')
+})
+
+test('probe timeout and cancellation unblock the runner without reporting a failed app', async () => {
+  const stream = new RunStream(3000, true, {}, () => {})
+  assert.equal((await stream.preview(result.files, 0, 1, 5)).outcome, 'unavailable')
+  const pending = stream.preview(result.files, 0, 1)
+  assert.equal((await stream.preview(result.files, 0, 1)).outcome, 'unavailable')
+  stream.stop('aborted')
+  assert.equal((await pending).outcome, 'unavailable')
+  assert.equal(stream.signal.aborted, true)
+})
+
 async function fixture(t: TestContext, options: { timeout?: number; ttl?: number; grace?: number; pulse?: number; quota?: number } = {}) {
   const id = randomUUID()
   let calls = 0

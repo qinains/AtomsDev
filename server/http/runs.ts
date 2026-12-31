@@ -1,5 +1,8 @@
 import type { ServerResponse } from 'node:http'
 import { Checkpoints } from './checkpoints.js'
+import { randomUUID } from 'node:crypto'
+import type { Files } from '../../shared.js'
+import { validObservation, type Observation, type ProbePacket } from '../../shared/probe.js'
 
 export type ReplayOptions = { grace?: number; ttl?: number; pulse?: number }
 type Stop = 'aborted' | 'timeout' | 'overflow'
@@ -30,6 +33,36 @@ export class RunStream {
   private readonly retained: boolean
   private readonly onClose: () => void
   stoppedBy?: Stop
+  private probe?: { nonce: string; length: number; finish: (result?: Observation) => void }
+
+  preview(files: Files, index: number, length: number, timeout = 15_000): Promise<Observation> {
+    const unavailable: Observation = { outcome: 'unavailable', completed: 0 }
+    if (this.closed || !this.retained || this.probe) return Promise.resolve(unavailable)
+    const nonce = randomUUID()
+    const cursor = this.packets.length
+    return new Promise(resolve => {
+      const timer = setTimeout(() => finish(), timeout)
+      const finish = (result?: Observation) => {
+        clearTimeout(timer)
+        this.probe = undefined
+        // Keep replay cursors stable without re-executing an answered draft.
+        if (this.packets[cursor] && !this.closed) {
+          const replacement = encode({ type: 'status', text: '草稿试跑已结束' })
+          this.bytes += replacement.length - this.packets[cursor].length
+          this.packets[cursor] = replacement
+        }
+        resolve(result ?? unavailable)
+      }
+      this.probe = { nonce, length, finish }
+      this.send({ type: 'probe', nonce, files, index } satisfies ProbePacket)
+    })
+  }
+
+  observe(nonce: string, value: unknown) {
+    if (!this.probe || this.probe.nonce !== nonce || !validObservation(value, this.probe.length)) return false
+    this.probe.finish(value)
+    return true
+  }
 
   constructor(timeout: number, retained: boolean, options: ReplayOptions, onClose: () => void) {
     this.retained = retained
@@ -97,7 +130,10 @@ export class RunStream {
   }
 
   private publish(data: Buffer, terminal: boolean) {
-    if (terminal) this.closed = true
+    if (terminal) {
+      this.probe?.finish()
+      this.closed = true
+    }
     if (this.retained) {
       this.packets.push(data)
       this.bytes += data.length

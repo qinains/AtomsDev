@@ -1,4 +1,5 @@
 import type { Files, GoalCheck, GoalFinding, GoalStep } from '../../shared.js'
+import type { Observation } from '../../shared/probe.js'
 import { bootstrap, validSnapshot } from './bridge.js'
 import driver from './goal-driver.js?raw'
 import { renderDocument, renderers, resolveRenderer, type Renderer } from './render.js'
@@ -11,7 +12,8 @@ function missing(step: GoalStep) {
   return reason[step.action] + '“' + step.target.slice(0, 80) + '”'
 }
 
-function verifyOne(files: Files, renderer: Renderer, steps: GoalStep[], signal: AbortSignal): Promise<GoalFinding> {
+function verifyOne(files: Files, renderer: Renderer, steps: GoalStep[], signal: AbortSignal,
+  observe?: (value: Observation) => void): Promise<GoalFinding> {
   return new Promise((resolve, reject) => {
     let frame: HTMLIFrameElement | undefined
     let port: MessagePort | undefined
@@ -36,7 +38,10 @@ function verifyOne(files: Files, renderer: Renderer, steps: GoalStep[], signal: 
       else reject(signal.reason)
     }
     const abort = () => finish()
-    const fail = (reason: string) => finish(failure('第' + (index + 1) + '步 ' + reason))
+    const fail = (reason: string, outcome: Observation['outcome'] = 'unavailable') => {
+      observe?.({ outcome, completed: index })
+      finish(failure('第' + (index + 1) + '步 ' + reason))
+    }
     function watchdog(ms: number) {
       clearTimeout(timer)
       timer = window.setTimeout(() => fail('验收超时'), ms)
@@ -64,6 +69,7 @@ function verifyOne(files: Files, renderer: Renderer, steps: GoalStep[], signal: 
 
     function next() {
       if (index >= steps.length) {
+        observe?.({ outcome: 'pass', completed: index })
         finish({ status: 'pass', detail: steps.length + ' 步已通过' })
         return
       }
@@ -90,9 +96,9 @@ function verifyOne(files: Files, renderer: Renderer, steps: GoalStep[], signal: 
             if (typeof data.data === 'string' && validSnapshot(data.data)) snapshot = data.data
             else fail('测试存储异常')
             break
-          case 'blank': fail('页面空白'); break
-          case 'missing': fail(missing(steps[index])); break
-          default: fail('应用运行错误')
+          case 'blank': fail('页面空白', 'blank'); break
+          case 'missing': fail(missing(steps[index]), 'missing'); break
+          default: fail('应用运行错误', 'runtime')
         }
       }
     }
@@ -132,6 +138,14 @@ async function prepare(files: Files, signal: AbortSignal) {
   } catch {
     return undefined
   }
+}
+
+export async function probeDraft(files: Files, check: GoalCheck, signal: AbortSignal): Promise<Observation> {
+  const renderer = await prepare(files, signal)
+  if (!renderer) return { outcome: 'compile', completed: 0 }
+  let observation: Observation = { outcome: 'unavailable', completed: 0 }
+  await verifyOne(files, renderer, check.steps, signal, value => { observation = value })
+  return observation
 }
 
 export async function verifyGoal(files: Files, checks: GoalCheck[], signal: AbortSignal,

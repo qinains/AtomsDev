@@ -123,7 +123,7 @@ function generationLimit(res:ServerResponse,denial:Denial) {
   return json(res,429,{message:`${quota}已用完，约 ${wait}后可重试。`})
 }
 
-async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run:Runner,pool:RunPool) {
+async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run:Runner,pool:RunPool,feedback=false) {
   const {origin,providers,limits} = config
   const id = req.headers['x-run-id']
   const discard = req.headers['x-checkpoint-id']
@@ -133,6 +133,15 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
   if ((site!==undefined && site!=='same-origin') ||
       (origin && (method!=='GET'||req.headers.origin!==undefined) && req.headers.origin!==origin)) {
     return json(res,403,{message:'请从本站提交需求。'})
+  }
+  if (feedback) {
+    const nonce=req.headers['x-probe-id']
+    if(method!=='POST' || !validId(id) || !validId(nonce) || req.headers['content-type']!=='application/json') {
+      return json(res,400,{ok:false})
+    }
+    const result=await body(req,res,256).catch(()=>null)
+    if(!pool.get(id)?.observe(nonce,result)) return json(res,409,{ok:false})
+    return json(res,200,{ok:true})
   }
   if (discard!==undefined) {
     if (method!=='DELETE' || id!==undefined || !validId(discard)) return json(res,400,{message:'断点标识无效。'})
@@ -187,7 +196,10 @@ async function generate(req:IncomingMessage,res:ServerResponse,config:Config,run
     subscribe(res,stream,0)
     stream.send({type:'status',text:'正在理解需求'})
     stream.signal.throwIfAborted()
-    const result = await run({...task,...connection,...(resumePoint && {resumePoint}),signal:stream.signal},event=>{
+    const goal=task.goal
+    const probe:GenerationInput['probe']=id && goal?.findings && req.headers['x-preview-probe']==='1'
+      ? (files,index)=>stream.preview(files,index,goal.checks[index].steps.length) : undefined
+    const result = await run({...task,...connection,...(resumePoint && {resumePoint}),probe,signal:stream.signal},event=>{
       if(event.type==='usage') {
         stats.calls++
         stats.input+=event.input
@@ -239,6 +251,7 @@ async function handle(req:IncomingMessage,res:ServerResponse,config:Config,run:R
   ].join('; '))
   if (path==='/api/config') return json(res,200,{...config.providers.manifest,tools:config.tools})
   if (path==='/api/generate') return generate(req,res,config,run,pool)
+  if (path==='/api/generate/preview') return generate(req,res,config,run,pool,true)
   const route=/^\/api\/shares(?:\/([\w-]{24}))?$/.exec(path)
   if(route && config.shares) return share(req,res,config,route[1])
   const shared=/^\/s\/[\w-]{24}$/.test(path)

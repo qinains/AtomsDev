@@ -81,6 +81,32 @@ test('isolated check storage persists only across its own reload, empty steps st
   assert.deepEqual(findings.map(f => f.status), ['pass', 'pass', 'manual', 'pass'], JSON.stringify(findings))
 })
 
+test('draft probes ignore unknown indices and distinguish an unsupported draft from an unavailable renderer', async () => {
+  const outcomes = await page.evaluate(async () => {
+    const { generate } = await import('/src/stream.ts')
+    const original = window.fetch
+    const feedback = []
+    try {
+      window.fetch = async (url, init) => {
+        if (url.endsWith('/preview')) {
+          feedback.push(JSON.parse(init.body))
+          return new Response('{}')
+        }
+        const probe = { type: 'probe', index: 0, nonce: 'test', files: {} }
+        return new Response([{ ...probe, index: 5 }, probe, { ...probe, files: null },
+          { type: 'done', result: {} }].map(p => JSON.stringify(p) + '\n').join(''))
+      }
+      await generate('repair', null, new AbortController().signal, () => {}, {
+        id: 'test', resume: false, mode: 'goal',
+        goal: { checks: [{ title: 'check', steps: [{ action: 'visible', target: 'ok' }] }],
+          findings: [{ status: 'fail', detail: 'missing' }] },
+      })
+    } finally { window.fetch = original }
+    return feedback
+  })
+  assert.deepEqual(outcomes, [{ outcome: 'compile', completed: 0 }, { outcome: 'unavailable', completed: 0 }])
+})
+
 test('literal text targets ignore hidden UI and numeric prefixes; selectors are never interpreted', async () => {
   const files = { 'index.html': `<p>计数：10 次</p><p><span hidden>secret</span><span style="opacity:0">invisible</span></p>
     <button onclick="this.textContent='done'">[add]</button>` }

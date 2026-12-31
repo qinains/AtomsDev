@@ -32,6 +32,11 @@ test('goal gateway rejects malformed stages before quota, charges three stages s
   t.after(() => { server.close() })
   const address = server.address()
   assert.ok(address && typeof address === 'object')
+  const feedback = (nonce: string, body: string) => fetch('http://127.0.0.1:' + address.port + '/api/generate/preview', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-run-id': randomUUID(), 'x-probe-id': nonce }, body,
+  })
+  assert.equal((await feedback('bad-id', '{}')).status, 400)
+  assert.equal((await feedback(randomUUID(), 'invalid')).status, 409)
   const post = (body: object, id: string = randomUUID()) => fetch('http://127.0.0.1:' + address.port + '/api/generate', {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-run-id': id },
     body: JSON.stringify({ mode: 'goal', prompt: '任务清单', ...body }),

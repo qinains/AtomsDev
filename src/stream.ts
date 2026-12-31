@@ -1,7 +1,8 @@
 import type { AgentEvent, AgentInput, AgentResult, Attachment, BudgetCheckpoint, Target, Mode } from '../shared'
 import type { Version } from './contract'
+import type { Observation, ProbePacket } from '../shared/probe'
 
-type Packet = AgentEvent | {type:'done'; result:AgentResult} |
+type Packet = AgentEvent | ProbePacket | {type:'done'; result:AgentResult} |
   {type:'error'; message:string; code?:string; checkpoint?:BudgetCheckpoint}
 const endpoint='/api/generate'
 class TerminalError extends Error {}
@@ -43,6 +44,22 @@ interface RunOptions {
   mode?:Mode; target?:Target; plan?:string; goal?:AgentInput['goal']
 }
 
+async function answerProbe(packet:ProbePacket, goal:AgentInput['goal'], id:string, signal:AbortSignal) {
+  const {index,files,nonce}=packet
+  if(!Number.isInteger(index) || goal?.findings?.[index]?.status!=='fail') return
+  let observation:Observation={outcome:'unavailable',completed:0}
+  try {
+    const {probeDraft}=await import('./preview/goal')
+    const deadline=AbortSignal.any([signal,AbortSignal.timeout(12000)])
+    observation=await probeDraft(files,goal.checks[index],deadline)
+  } catch {
+    signal.throwIfAborted()
+  }
+  await fetch(endpoint+'/preview',{method:'POST',signal,
+    headers:{'X-Run-Id':id,'X-Probe-Id':nonce,'content-type':'application/json'},
+    body:JSON.stringify(observation)})
+}
+
 export async function generate(prompt:string, base:Pick<Version,'files'|'state'>|null, signal:AbortSignal,
   notify:(e:AgentEvent)=>void, {id,resume,...options}:RunOptions):Promise<AgentResult> {
   const identity={'X-Run-Id':id}
@@ -82,7 +99,7 @@ export async function generate(prompt:string, base:Pick<Version,'files'|'state'>
       let timer=setTimeout(disconnect,30000)
       // Never replay the paid POST, even when its initial response is lost.
       const request:RequestInit=first ? {
-        method:'POST',headers:{...identity,'content-type':'application/json'},
+        method:'POST',headers:{...identity,'content-type':'application/json',...(options.goal?.findings && {'X-Preview-Probe':'1'})},
         body:JSON.stringify({prompt,files:base?.files??{},state:base?.state,...options})
       } : {method:'GET',headers:{...identity,'X-Run-Cursor':String(cursor)},cache:'no-store'}
       const reconnect=!first
@@ -125,6 +142,11 @@ export async function generate(prompt:string, base:Pick<Version,'files'|'state'>
                 throw new TerminalError(message)
               }
               if(packet.type==='done') return packet.result
+              if(packet.type==='probe') {
+                await answerProbe(packet,options.goal,id,connection)
+                cursor++
+                continue
+              }
               cursor++
               failures=0
               lostAt=0
